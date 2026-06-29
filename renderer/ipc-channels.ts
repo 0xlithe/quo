@@ -1,0 +1,47 @@
+/** Mirror of src/main/ipc-channels.js — keep in sync (see scripts/verify-ipc-channels.js). */
+export const INVOKE_CHANNELS = [
+  "set-status",
+  "set-all-status",
+  "reconnect-account",
+  "add-accounts",
+  "remove-account",
+  "sync-inbox",
+  "mark-inbox-read",
+  "mark-all-inbox-read",
+  "mark-alert-read",
+  "mark-all-alerts-read",
+  "clear-alerts",
+  "assign-ticket",
+  "resolve-ticket",
+  "get-ticket-tool-config",
+  "close-ticket-tool",
+  "delete-ticket-tool",
+  "clear-closed-tickets",
+  "set-account-lane",
+  "send-messages",
+  "join-accounts-invite",
+  "create-campaign",
+  "retry-campaign-failed",
+  "resolve-guild-members",
+  "probe-account-studio",
+  "update-account-studio-profile",
+  "update-account-studio-status",
+  "update-account-studio-custom-status",
+  "update-account-studio-avatar",
+  "join-account-studio-invite",
+  "leave-account-studio-guild",
+  "get-checkpoints",
+  "solve-checkpoint",
+  "dismiss-checkpoint",
+  "get-opt-in-stats",
+  "start-campaign",
+  "pause-campaign",
+  "cancel-campaign",
+  "clear-campaign-history",
+  "validate-all-accounts",
+] as const;
+
+export const SEND_CHANNELS = ["win-minimize", "win-maximize", "win-close", "logs-ready"] as const;
+
+export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
+export type SendChannel = (typeof SEND_CHANNELS)[number];

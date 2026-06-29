@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* Vercel / Geist-inspired dark palette + Inter (primary) / Manrope (display). */
+@theme {
+  --color-bg: #000000;
+  --color-surface: #0a0a0a;
+  --color-elevated: #141414;
+  --color-elevated-hover: #1a1a1a;
+  --color-border: #2a2a2a;
+  --color-border-strong: #3a3a3a;
+  --color-fg: #ededed;
+  --color-muted: #a1a1a1;
+  --color-faint: #6e6e6e;
+  --color-accent: #0070f3;
+  --color-accent-hover: #3291ff;
+
+  --color-online: #2fd96b;
+  --color-idle: #f5a623;
+  --color-dnd: #f85149;
+  --color-offline: #6e6e6e;
+
+  --font-sans: "Inter", "Twemoji", system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", "Inter", "Twemoji", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "Twemoji", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+.font-emoji {
+  font-family: "Twemoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  font-style: normal;
+  font-weight: normal;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Thin, unobtrusive scrollbars to match the Vercel aesthetic. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2a2a2a;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #3a3a3a;
+  background-clip: content-box;
+}

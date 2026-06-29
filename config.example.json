@@ -1,0 +1,105 @@
+{
+  "_comment": "Copy to config.json. On first tray launch, tokens are migrated to an encrypted vault (data/token-vault.json). You can paste tokens here once or add them via Settings.",
+
+  "defaults": {
+    "status": "online"
+  },
+
+  "lanes": [
+    {
+      "id": "billing",
+      "label": "Billing",
+      "keywords": ["payment", "refund", "invoice", "charge", "subscription"],
+      "channelPatterns": ["billing", "payment"]
+    },
+    {
+      "id": "technical",
+      "label": "Technical",
+      "keywords": ["bug", "error", "crash", "api", "integration"],
+      "channelPatterns": ["tech", "bug", "dev"]
+    },
+    {
+      "id": "general",
+      "label": "General",
+      "keywords": ["help", "question", "issue"],
+      "channelPatterns": ["support", "help", "ticket"]
+    }
+  ],
+
+  "triage": {
+    "ticketPatterns": ["ticket", "support", "help", "case"],
+    "urgentKeywords": ["urgent", "asap", "emergency"],
+    "highKeywords": ["important", "blocked", "broken"],
+    "dedupeSeconds": 60
+  },
+
+  "ticketTool": {
+    "enabled": true,
+    "guildId": "1425554025071509656",
+    "panelChannelId": "1480859629817823344",
+    "closeCommand": "$close",
+    "deleteCommand": "$delete"
+  },
+
+  "tickets": {
+    "guildId": "1425554025071509656",
+    "serverName": "Splyc Clipping",
+    "channelPrefix": "ticket-",
+    "lanes": [
+      {
+        "id": "billing",
+        "label": "Billing",
+        "keywords": ["payment", "refund", "invoice", "charge", "subscription", "billing", "stripe"],
+        "channelPatterns": ["billing", "payment", "invoice"]
+      },
+      {
+        "id": "account",
+        "label": "Account",
+        "keywords": ["account", "login", "password", "username", "email", "verify", "ban", "role", "access"],
+        "channelPatterns": ["account", "login", "access"]
+      },
+      {
+        "id": "general",
+        "label": "General",
+        "keywords": ["help", "question", "support", "issue", "clip", "clipping"],
+        "channelPatterns": ["general", "support", "ticket"]
+      }
+    ]
+  },
+
+  "campaigns": {
+    "newDmDelayMs": 45000,
+    "existingChannelDelayMs": 1200,
+    "twoPhase": true,
+    "optInOnly": true
+  },
+
+  "accountSync": {
+    "onWindowFocus": true,
+    "focusMinIntervalMs": 300000,
+    "backgroundIntervalHours": 12,
+    "startupDelayMs": 1500,
+    "persistProfileCache": true,
+    "perAccountMinIntervalMs": 120000,
+    "autoReconnect": true,
+    "aggressiveRecovery": true,
+    "offlineReconnectDelayMs": 5000,
+    "offlineSweepIntervalMs": 60000,
+    "stuckConnectingMs": 45000,
+    "stuckOfflineMs": 90000,
+    "offlineValidationIntervalMs": 180000,
+    "notifications": {
+      "invalidDialog": false,
+      "invalidNotification": true,
+      "invalidNotificationSilent": true,
+      "invalidLogLine": true,
+      "invalidBanner": true
+    }
+  },
+
+  "accounts": [
+    { "token": "PUT_YOUR_TOKEN_HERE", "lane": "billing" },
+    { "token": "PUT_YOUR_TOKEN_HERE", "lane": "technical" },
+    { "token": "PUT_YOUR_TOKEN_HERE", "lane": "general", "status": "idle" }
+  ]
+}

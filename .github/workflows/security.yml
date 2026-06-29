@@ -1,0 +1,45 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  security-audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: NPM audit (high+)
+        run: npm audit --audit-level=high
+      - name: Verify IPC channel registry and handlers
+        run: npm run verify:ipc
+      - name: Verify preload JavaScript syntax
+        run: npm run verify:preload
+      - name: Insecure Electron patterns
+        shell: bash
+        run: |
+          set -e
+          if grep -r "nodeIntegration:\s*true" tray.js preload.js captcha-preload.js src/ --include="*.js"; then exit 1; fi
+          if grep -r "contextIsolation:\s*false" tray.js preload.js captcha-preload.js src/ --include="*.js"; then exit 1; fi
+          if grep -r "webSecurity:\s*false" tray.js preload.js captcha-preload.js src/ --include="*.js"; then exit 1; fi
+          if grep -r "exposeInMainWorld.*ipcRenderer" preload.js captcha-preload.js; then exit 1; fi
+          echo "Pattern checks passed"
+
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:e2e

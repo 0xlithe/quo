@@ -1,0 +1,76 @@
+{
+  "name": "discord-multi-status",
+  "version": "1.0.0",
+  "description": "Keep multiple Discord accounts showing a 24/7 online presence.",
+  "author": "0xlithe",
+  "main": "tray.js",
+  "type": "commonjs",
+  "homepage": "https://github.com/0xlithe/statusquo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0xlithe/statusquo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/0xlithe/statusquo/issues"
+  },
+  "publish": {
+    "provider": "github",
+    "owner": "0xlithe",
+    "repo": "statusquo"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "build:preload": "node scripts/build-preload.js",
+    "build": "npm run build:preload && vite build",
+    "tray": "npm run build && electron tray.js --relaunch",
+    "tray:nobuild": "electron tray.js",
+    "build-icon": "node assets/build-icons.js",
+    "verify:ipc": "node scripts/verify-ipc-channels.js",
+    "verify:preload": "node scripts/verify-preload-syntax.js",
+    "verify": "npm run verify:ipc && npm run verify:preload",
+    "test:e2e": "playwright test",
+    "start:forge": "electron-forge start",
+    "package": "npm run build && electron-forge package",
+    "make": "npm run build && electron-forge make",
+    "publish:github": "npm run build && electron-forge publish"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.8",
+    "@fontsource/manrope": "^5.2.8",
+    "@radix-ui/react-popover": "^1.1.17",
+    "@radix-ui/react-select": "^2.3.1",
+    "clsx": "^2.1.1",
+    "electron-updater": "^6.6.2",
+    "framer-motion": "^12.42.0",
+    "lucide-react": "^1.21.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tailwind-merge": "^3.6.0",
+    "twemoji-colr-font": "^15.0.3",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^7.10.2",
+    "@electron-forge/maker-squirrel": "^7.10.2",
+    "@electron-forge/maker-zip": "^7.10.2",
+    "@electron-forge/plugin-fuses": "^7.10.2",
+    "@electron-forge/publisher-github": "^7.10.2",
+    "@playwright/test": "^1.55.0",
+    "@tailwindcss/vite": "^4.3.1",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "41.7.1",
+    "playwright": "^1.55.0",
+    "tailwindcss": "^4.3.1",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.3"
+  },
+  "config": {
+    "forge": "./forge.config.js"
+  },
+  "overrides": {
+    "tar": "^7.5.16",
+    "tmp": "^0.2.5"
+  }
+}
