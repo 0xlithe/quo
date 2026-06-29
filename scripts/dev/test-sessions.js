@@ -9,13 +9,13 @@
 const path = require("path");
 const { app } = require("electron");
 const WebSocket = require("ws");
-const { TokenVault } = require("../src/main/token-vault");
-const { ConfigStore } = require("../src/main/config-store");
+const { TokenVault } = require("../../src/main/token-vault");
+const { ConfigStore } = require("../../src/main/config-store");
 
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
 
 app.whenReady().then(() => {
-  const dataDir = path.join(__dirname, "..", "data");
+  const dataDir = path.join(__dirname, "..", "..", "data");
   const vault = new TokenVault(dataDir);
   const store = new ConfigStore(vault);
   const cfg = store.loadForRuntime();

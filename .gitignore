@@ -5,3 +5,7 @@ out/
 data/
 *.log
 data/token-vault.json
+test-results/
+assets/.icon-build/
+electron-err.txt
+electron-out.txt

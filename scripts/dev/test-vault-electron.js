@@ -2,10 +2,10 @@
 
 const path = require("path");
 const { app } = require("electron");
-const { TokenVault } = require("../src/main/token-vault");
-const { ConfigStore } = require("../src/main/config-store");
+const { TokenVault } = require("../../src/main/token-vault");
+const { ConfigStore } = require("../../src/main/config-store");
 
-const dataDir = path.join(__dirname, "..", "data");
+const dataDir = path.join(__dirname, "..", "..", "data");
 
 app.whenReady().then(() => {
   const vault = new TokenVault(dataDir);

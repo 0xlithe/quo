@@ -7,7 +7,7 @@ module.exports = {
     asar: true,
     icon: "./assets/icon.ico",
     executableName: "QuO",
-    appBundleId: "com.discord.multistatus",
+    appBundleId: "com.quo.statusquo",
     authors: ["0xlithe"],
     ...(osxSignIdentity
       ? {

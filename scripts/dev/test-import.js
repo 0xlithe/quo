@@ -3,19 +3,19 @@
 // Diagnostic: exercise the new gateway-based member import end-to-end using the
 // real PresenceClient, against the account's actual guild.
 //
-//   npx electron scripts/test-import.js [roleId]
+//   npx electron scripts/dev/test-import.js [roleId]
 
 const path = require("path");
 const { app } = require("electron");
-const { PresenceClient } = require("../src/gateway");
-const { TokenVault } = require("../src/main/token-vault");
-const { ConfigStore } = require("../src/main/config-store");
+const { PresenceClient } = require("../../src/gateway");
+const { TokenVault } = require("../../src/main/token-vault");
+const { ConfigStore } = require("../../src/main/config-store");
 
 const GUILD_ID = "1425554025071509656";
 const roleId = process.argv.find((a) => /^\d{5,}$/.test(a) && a !== GUILD_ID) || null;
 
 app.whenReady().then(() => {
-  const dataDir = path.join(__dirname, "..", "data");
+  const dataDir = path.join(__dirname, "..", "..", "data");
   const vault = new TokenVault(dataDir);
   const store = new ConfigStore(vault);
   const cfg = store.loadForRuntime();

@@ -9,8 +9,8 @@
 
 const path = require("path");
 const { app } = require("electron");
-const { TokenVault } = require("../src/main/token-vault");
-const { ConfigStore } = require("../src/main/config-store");
+const { TokenVault } = require("../../src/main/token-vault");
+const { ConfigStore } = require("../../src/main/config-store");
 
 const API = "https://discord.com/api/v10";
 const target = (process.argv.find((a) => /^(online|idle|dnd|invisible)$/.test(a))) || "dnd";
@@ -32,7 +32,7 @@ async function req(token, method, p, body) {
 }
 
 app.whenReady().then(async () => {
-  const dataDir = path.join(__dirname, "..", "data");
+  const dataDir = path.join(__dirname, "..", "..", "data");
   const vault = new TokenVault(dataDir);
   const store = new ConfigStore(vault);
   const cfg = store.loadForRuntime();

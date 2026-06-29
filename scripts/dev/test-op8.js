@@ -3,19 +3,19 @@
 // Diagnostic: try op-8 (REQUEST_GUILD_MEMBERS) and op-14 with a modern
 // capabilities value; log everything that comes back.
 //
-//   npx electron scripts/test-op8.js
+//   npx electron scripts/dev/test-op8.js
 
 const path = require("path");
 const { app } = require("electron");
 const WebSocket = require("ws");
-const { TokenVault } = require("../src/main/token-vault");
-const { ConfigStore } = require("../src/main/config-store");
+const { TokenVault } = require("../../src/main/token-vault");
+const { ConfigStore } = require("../../src/main/config-store");
 
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
 const GUILD_ID = "1425554025071509656";
 
 app.whenReady().then(() => {
-  const dataDir = path.join(__dirname, "..", "data");
+  const dataDir = path.join(__dirname, "..", "..", "data");
   const vault = new TokenVault(dataDir);
   const store = new ConfigStore(vault);
   const cfg = store.loadForRuntime();

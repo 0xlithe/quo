@@ -1,7 +1,8 @@
 {
-  "name": "discord-multi-status",
+  "name": "statusquo",
   "version": "1.0.0",
-  "description": "Keep multiple Discord accounts showing a 24/7 online presence.",
+  "description": "QuO — multi-account Discord presence, inbox, tickets, and mass DM tray app.",
+  "productName": "QuO",
   "author": "0xlithe",
   "main": "tray.js",
   "type": "commonjs",
