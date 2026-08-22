@@ -1,4 +1,4 @@
-![quo](assets/quo%20banner.png)
+![quo]
 
 a tray app for people who run more than one discord account and don't want five tabs open to keep up.
 
