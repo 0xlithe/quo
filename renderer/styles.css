@@ -21,7 +21,7 @@
 
   --font-sans: "Inter", "Twemoji", system-ui, -apple-system, sans-serif;
   --font-display: "Manrope", "Inter", "Twemoji", system-ui, sans-serif;
-  --font-mono: "Geist Mono", "Twemoji", "Cascadia Code", "Consolas", ui-monospace, monospace;
+  --font-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
 }
 
 .font-emoji {
@@ -46,6 +46,19 @@ body {
   text-rendering: optimizeLegibility;
   user-select: none;
   overflow: hidden;
+}
+
+input,
+textarea {
+  user-select: text;
+  color: var(--color-fg);
+  -webkit-text-fill-color: var(--color-fg);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-faint);
+  opacity: 1;
 }
 
 /* Thin, unobtrusive scrollbars to match the Vercel aesthetic. */

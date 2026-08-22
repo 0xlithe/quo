@@ -120,6 +120,9 @@ import_electron.contextBridge.exposeInMainWorld("statusAPI", {
   createCampaign: (payload) => import_electron.ipcRenderer.invoke("create-campaign", payload || {}),
   sendMessages: (payload) => import_electron.ipcRenderer.invoke("send-messages", payload || {}),
   joinAccountsInvite: (payload) => import_electron.ipcRenderer.invoke("join-accounts-invite", payload || {}),
+  previewMessageLink: (payload) => import_electron.ipcRenderer.invoke("preview-message-link", payload || {}),
+  listReactionChannels: (payload) => import_electron.ipcRenderer.invoke("list-reaction-channels", payload || {}),
+  reactToMessage: (payload) => import_electron.ipcRenderer.invoke("react-to-message", payload || {}),
   startCampaign: (id) => {
     if (typeof id !== "string" || !id.trim()) return Promise.resolve({ ok: false, success: false });
     return import_electron.ipcRenderer.invoke("start-campaign", { id: id.trim() });

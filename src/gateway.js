@@ -67,6 +67,8 @@ class PresenceClient extends EventEmitter {
     // guildId -> { memberCount } captured from READY/GUILD_CREATE, used to
     // validate membership before a member fetch.
     this.guildInfo = new Map();
+    // guildId -> Map(emojiId -> name) from READY/GUILD_CREATE/GUILD_EMOJIS_UPDATE
+    this.guildEmojis = new Map();
     // The single in-flight member fetch (if any), keyed by a nonce.
     this._memberFetch = null;
   }
@@ -347,10 +349,29 @@ class PresenceClient extends EventEmitter {
       return;
     }
 
+    if (t === "GUILD_EMOJIS_UPDATE" && d) {
+      this._cacheGuildEmojis(d.guild_id, d.emojis);
+      return;
+    }
+
     if (t === "GUILD_MEMBERS_CHUNK" && d) {
       this._onMembersChunk(d);
       return;
     }
+  }
+
+  _cacheGuildEmojis(guildId, emojis) {
+    if (!guildId || !Array.isArray(emojis)) return;
+    const map = new Map();
+    for (const e of emojis) {
+      if (e && e.id && e.name) map.set(String(e.id), e.name);
+    }
+    if (map.size) this.guildEmojis.set(String(guildId), map);
+  }
+
+  findGuildEmoji(guildId, emojiId) {
+    const map = this.guildEmojis.get(String(guildId));
+    return map ? map.get(String(emojiId)) || null : null;
   }
 
   /**
@@ -360,6 +381,7 @@ class PresenceClient extends EventEmitter {
    */
   _captureGuild(g) {
     if (!g || !g.id) return;
+    if (Array.isArray(g.emojis)) this._cacheGuildEmojis(g.id, g.emojis);
     if (Array.isArray(g.channels)) {
       for (const ch of g.channels) {
         this.emit("channel", {

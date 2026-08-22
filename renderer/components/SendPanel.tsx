@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, ChevronDown, Download, Square, Check, UserPlus } from "lucide-react";
+import { Send, ChevronDown, Download, Square, Check, UserPlus, SmilePlus, X } from "lucide-react";
 import type { Account, Campaign, CaptchaCheckpoint, Lane, SendDistribution } from "../global";
 import { cn } from "../lib/utils";
 import { Dot } from "./status";
 import { LaneBadge } from "./lanes";
+import { ReactionEmojiPicker } from "./EmojiPicker";
+import { isCustomServerEmojiInput } from "../lib/emoji";
 
 const STATE_COLOR: Record<Account["state"], string> = {
   online: "var(--color-online)",
@@ -15,6 +17,40 @@ const STATE_COLOR: Record<Account["state"], string> = {
 function parseIdCount(text: string) {
   return [...new Set(text.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean))].length;
 }
+
+type ReactResult = {
+  ok: boolean;
+  accountLabel?: string;
+  error?: string;
+};
+
+function summarizeReactFailures(results: ReactResult[] | undefined) {
+  const failed = results?.filter((r) => !r.ok) ?? [];
+  if (failed.length === 0) return [];
+
+  const counts = new Map<string, number>();
+  for (const row of failed) {
+    const key = row.error?.trim() || "Unknown error";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([error, count]) => `${count}× ${error}`);
+}
+
+type ReactionChannel = {
+  id: string;
+  name: string;
+  guildId: string | null;
+  group: "ticket" | "channel" | "thread" | "dm";
+};
+
+const REACTION_CHANNEL_GROUP_LABEL: Record<ReactionChannel["group"], string> = {
+  ticket: "Tickets",
+  channel: "Server channels",
+  thread: "Threads",
+  dm: "Direct messages",
+};
+
+const REACTION_CHANNEL_GROUP_ORDER: ReactionChannel["group"][] = ["ticket", "channel", "thread", "dm"];
 
 function statusLabel(status: Campaign["status"]) {
   if (status === "opening") return "Opening DMs…";
@@ -125,6 +161,20 @@ export function SendPanel({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [distribution, setDistribution] = useState<SendDistribution>("split");
+  const [showReact, setShowReact] = useState(false);
+  const [messageLink, setMessageLink] = useState("");
+  const [reactionChannelId, setReactionChannelId] = useState("");
+  const [channelManual, setChannelManual] = useState(false);
+  const [reactionChannels, setReactionChannels] = useState<ReactionChannel[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState(false);
+  const [reactionEmoji, setReactionEmoji] = useState("white_check_mark");
+  const [customEmoji, setCustomEmoji] = useState("");
+  const [messagePreview, setMessagePreview] = useState<{
+    authorName: string;
+    content: string;
+  } | null>(null);
+  const [reactNote, setReactNote] = useState<string | null>(null);
+  const [reactFailureDetails, setReactFailureDetails] = useState<string[]>([]);
 
   const selectableAccounts = useMemo(() => accounts.filter(isAccountSelectable), [accounts]);
 
@@ -283,12 +333,147 @@ export function SendPanel({
     setBusy(false);
   };
 
+  useEffect(() => {
+    if (!showReact || selectableAccounts.length === 0) return;
+    setSelectedIds((prev) => (prev.size > 0 ? prev : new Set([selectableAccounts[0].id])));
+  }, [showReact, selectableAccounts]);
+
+  const reactAccountId = useMemo(() => {
+    if (selectedIds.size > 0) return [...selectedIds][0];
+    return selectableAccounts[0]?.id;
+  }, [selectedIds, selectableAccounts]);
+
+  useEffect(() => {
+    if (!showReact || reactAccountId == null) {
+      setReactionChannels([]);
+      return;
+    }
+    let cancelled = false;
+    setChannelsLoading(true);
+    void window.statusAPI.listReactionChannels({ accountId: reactAccountId }).then((res) => {
+      if (cancelled) return;
+      setChannelsLoading(false);
+      if (res.ok && res.channels) setReactionChannels(res.channels);
+      else setReactionChannels([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showReact, reactAccountId]);
+
+  const reactionChannelsByGroup = useMemo(() => {
+    const grouped = new Map<ReactionChannel["group"], ReactionChannel[]>();
+    for (const group of REACTION_CHANNEL_GROUP_ORDER) grouped.set(group, []);
+    for (const channel of reactionChannels) {
+      grouped.get(channel.group)?.push(channel);
+    }
+    return grouped;
+  }, [reactionChannels]);
+
+  function reactAccountIds(): number[] {
+    if (selectedIds.size > 0) return [...selectedIds];
+    const first = selectableAccounts[0]?.id;
+    return first != null ? [first] : [];
+  }
+
+  const previewMessage = async () => {
+    if (!messageLink.trim()) {
+      setReactNote("Paste a message ID or link first.");
+      setMessagePreview(null);
+      return;
+    }
+    const ids = reactAccountIds();
+    if (ids.length === 0) {
+      setReactNote("No connected accounts — add one in Settings first.");
+      return;
+    }
+    setBusy(true);
+    setReactFailureDetails([]);
+    const bareIdOnly =
+      /^\d{15,22}$/.test(messageLink.trim()) && !reactionChannelId.trim();
+    setReactNote(bareIdOnly ? "Looking up message in known channels…" : "Looking up message…");
+    try {
+      const res = await window.statusAPI.previewMessageLink({
+        messageLink: messageLink.trim(),
+        accountId: ids[0],
+        channelId: reactionChannelId.trim() || undefined,
+      });
+      if (res.ok && res.preview) {
+        setMessagePreview({ authorName: res.preview.authorName, content: res.preview.content });
+        setReactNote(`Preview: @${res.preview.authorName} — ${res.preview.content}`);
+      } else {
+        setMessagePreview(null);
+        setReactNote(res.error || "Could not load message preview.");
+      }
+    } catch (err) {
+      setMessagePreview(null);
+      setReactNote(err instanceof Error ? err.message : "Preview failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reactToMessage = async () => {
+    if (!messageLink.trim()) {
+      setReactNote("Paste a message ID or link first.");
+      return;
+    }
+    if (!reactionEmoji) {
+      setReactNote("Pick an emoji to react with.");
+      return;
+    }
+    const ids = reactAccountIds();
+    if (ids.length === 0) {
+      setReactNote("No connected accounts — pick one above or add in Settings.");
+      return;
+    }
+    if (selectedIds.size === 0) {
+      setSelectedIds(new Set(ids));
+    }
+    setBusy(true);
+    setReactFailureDetails([]);
+    const bareIdOnly =
+      /^\d{15,22}$/.test(messageLink.trim()) && !reactionChannelId.trim();
+    setReactNote(bareIdOnly ? "Searching known channels, then reacting…" : "Adding reaction…");
+    try {
+      const custom = customEmoji.trim();
+      const serverCustom = custom && isCustomServerEmojiInput(custom) ? custom : undefined;
+      const res = await window.statusAPI.reactToMessage({
+        accountIds: ids,
+        messageLink: messageLink.trim(),
+        emoji: reactionEmoji,
+        customEmoji: serverCustom,
+        channelId: reactionChannelId.trim() || undefined,
+      });
+      if (res.ok) {
+        const r = res.reacted ?? 0;
+        const f = res.failed ?? 0;
+        let text = `Reacted · ${r} account${r === 1 ? "" : "s"} OK`;
+        if (f > 0) text += ` · ${f} failed`;
+        if (res.captchaCount && res.captchaCount > 0) {
+          text += ` · ${res.captchaCount} need CAPTCHA`;
+          onOpenCheckpoints?.();
+        }
+        setReactNote(text);
+        setReactFailureDetails(f > 0 ? summarizeReactFailures(res.results) : []);
+      } else {
+        const firstErr = res.results?.find((r) => !r.ok)?.error;
+        setReactNote(firstErr || res.error || "Could not add reaction.");
+        setReactFailureDetails(summarizeReactFailures(res.results));
+      }
+    } catch (err) {
+      setReactNote(err instanceof Error ? err.message : "Reaction failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
         <Send className="size-4 text-accent" />
         <span className="font-display text-[13px] font-bold text-fg">Send messages</span>
-        <span className="text-[11px] text-muted">Mass DM · multi join server</span>
+        <span className="text-[11px] text-muted">Mass DM · react · multi join</span>
       </div>
 
       <div className="border-b border-border p-4">
@@ -381,7 +566,7 @@ export function SendPanel({
               )}
             </div>
             <p className="mt-1 text-[10px] text-faint">
-              Selected accounts are used for mass DMs and joining servers.
+              Selected accounts are used for mass DMs, reactions, and joining servers.
             </p>
           </div>
 
@@ -513,6 +698,195 @@ export function SendPanel({
                   </button>
                   <p className="text-[10px] text-faint">
                     Uses the first selected account (or first available). That account must be in the server.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <button
+            type="button"
+            onClick={() => setShowReact((v) => !v)}
+            className="flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"
+          >
+            <ChevronDown className={cn("size-3.5 transition-transform", showReact && "rotate-180")} />
+            <SmilePlus className="size-3.5" />
+            React to message
+          </button>
+
+          <AnimatePresence>
+            {showReact && (
+              <motion.div
+                initial={{ height: 0 }}
+                animate={{ height: "auto" }}
+                exit={{ height: 0 }}
+                className="overflow-hidden rounded-md border border-border bg-elevated/50 p-3"
+              >
+                <div className="flex flex-col gap-2">
+                  <label className="text-[11px] font-medium text-muted">Message link or ID</label>
+                  <input
+                    value={messageLink}
+                    disabled={busy || sending}
+                    onChange={(e) => {
+                      setMessageLink(e.target.value);
+                      setMessagePreview(null);
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && previewMessage()}
+                    spellCheck={false}
+                    placeholder="1521274812662546665 or full discord.com/channels/… link"
+                    className="h-9 rounded-md border border-border bg-elevated px-3 font-mono text-[11px] text-fg placeholder:text-faint outline-none focus:border-accent disabled:opacity-60"
+                  />
+                  <label className="text-[11px] font-medium text-muted">Channel</label>
+                  <select
+                    value={channelManual ? "__manual__" : reactionChannelId}
+                    disabled={busy || sending || channelsLoading}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === "__manual__") {
+                        setChannelManual(true);
+                        return;
+                      }
+                      setChannelManual(false);
+                      setReactionChannelId(value);
+                      setMessagePreview(null);
+                    }}
+                    className="h-8 rounded-md border border-border bg-elevated px-2 text-[11px] text-fg outline-none focus:border-accent disabled:opacity-60"
+                  >
+                    <option value="">
+                      {channelsLoading ? "Loading channels…" : "Auto-detect (from link or search)"}
+                    </option>
+                    {REACTION_CHANNEL_GROUP_ORDER.map((group) => {
+                      const items = reactionChannelsByGroup.get(group) ?? [];
+                      if (items.length === 0) return null;
+                      return (
+                        <optgroup key={group} label={REACTION_CHANNEL_GROUP_LABEL[group]}>
+                          {items.map((ch) => (
+                            <option key={ch.id} value={ch.id}>
+                              {ch.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                    <option value="__manual__">Enter channel ID manually…</option>
+                  </select>
+                  {channelManual && (
+                    <input
+                      value={reactionChannelId}
+                      disabled={busy || sending}
+                      onChange={(e) => {
+                        setReactionChannelId(e.target.value);
+                        setMessagePreview(null);
+                      }}
+                      spellCheck={false}
+                      placeholder="Channel ID"
+                      className="h-8 rounded-md border border-border bg-elevated px-3 font-mono text-[11px] text-fg placeholder:text-faint outline-none focus:border-accent disabled:opacity-60"
+                    />
+                  )}
+                  {!channelManual && reactionChannels.length === 0 && !channelsLoading && (
+                    <p className="text-[10px] text-faint">
+                      No channels cached yet — use a full message link, or enter an ID manually.
+                    </p>
+                  )}
+                  {messagePreview && (
+                    <p className="rounded-md border border-border bg-surface px-2.5 py-2 text-[11px] text-muted">
+                      <span className="font-medium text-fg">@{messagePreview.authorName}</span>
+                      {" · "}
+                      {messagePreview.content}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] text-faint">Emoji</label>
+                      <ReactionEmojiPicker
+                        emoji={reactionEmoji}
+                        onEmojiChange={setReactionEmoji}
+                        disabled={busy || sending}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <label className="mb-1 block text-[10px] text-faint">
+                        Custom server emoji <span className="text-faint/80">(optional)</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          value={customEmoji}
+                          disabled={busy || sending}
+                          onChange={(e) => setCustomEmoji(e.target.value)}
+                          spellCheck={false}
+                          placeholder="Paste Copy Emoji from Discord"
+                          className="h-9 w-full rounded-md border border-border bg-elevated py-2 pl-2 pr-8 font-mono text-[11px] text-fg outline-none focus:border-accent disabled:opacity-60"
+                        />
+                        {customEmoji.trim() && (
+                          <button
+                            type="button"
+                            disabled={busy || sending}
+                            onClick={() => setCustomEmoji("")}
+                            title="Clear custom emoji"
+                            className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-fg disabled:opacity-50"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      {customEmoji.trim() && !isCustomServerEmojiInput(customEmoji) && (
+                        <p className="mt-1 text-[10px] text-idle">
+                          Use the picker for standard emojis — custom field is for server emojis only
+                          (right-click in Discord → Copy Emoji).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || sending || !messageLink.trim()}
+                      onClick={previewMessage}
+                      className="flex h-8 items-center justify-center rounded-md border border-border px-3 text-[11px] text-muted hover:bg-surface hover:text-fg disabled:opacity-50"
+                    >
+                      Preview message
+                    </button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      disabled={busy || sending || !messageLink.trim()}
+                      onClick={reactToMessage}
+                      className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md bg-accent text-[11px] font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+                    >
+                      <SmilePlus className="size-3.5" />
+                      {busy
+                        ? "Reacting…"
+                        : `React · ${reactAccountIds().length || selectedCount} account${
+                            (reactAccountIds().length || selectedCount) === 1 ? "" : "s"
+                          }`}
+                    </motion.button>
+                  </div>
+                  {reactNote && (
+                    <div className="space-y-1">
+                      <p
+                        className={cn(
+                          "text-[11px]",
+                          reactNote.includes("failed") || reactNote.includes("Could not") || reactNote.includes("Add")
+                            ? "text-dnd"
+                            : reactNote.includes("Reacted") || reactNote.startsWith("Preview:")
+                              ? "text-online"
+                              : "text-muted"
+                        )}
+                      >
+                        {reactNote}
+                      </p>
+                      {reactFailureDetails.length > 0 && (
+                        <ul className="list-inside list-disc space-y-0.5 text-[10px] text-dnd">
+                          {reactFailureDetails.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-[10px] text-faint">
+                    Use the emoji picker for standard reactions. Custom field is optional — paste Copy Emoji
+                    from Discord. If custom fails, the picker emoji is used instead.
                   </p>
                 </div>
               </motion.div>

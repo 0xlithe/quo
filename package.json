@@ -24,6 +24,7 @@
     "build:preload": "node scripts/build-preload.js",
     "build": "npm run build:preload && vite build",
     "tray": "npm run build && electron tray.js --relaunch",
+    "tray:silent": "node scripts/launch-tray-silent.js",
     "tray:nobuild": "electron tray.js",
     "build-icon": "node assets/build-icons.js",
     "verify:ipc": "node scripts/verify-ipc-channels.js",

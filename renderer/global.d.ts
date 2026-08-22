@@ -300,6 +300,51 @@ export interface StatusAPI {
     checkpoints?: CaptchaCheckpoint[];
     error?: string;
   }>;
+  previewMessageLink: (payload: {
+    messageLink: string;
+    accountId?: number;
+    channelId?: string;
+  }) => Promise<{
+    ok: boolean;
+    preview?: {
+      guildId: string | null;
+      channelId: string;
+      messageId: string;
+      authorName: string;
+      content: string;
+    };
+    error?: string;
+  }>;
+  listReactionChannels: (payload?: { accountId?: number }) => Promise<{
+    ok: boolean;
+    channels?: Array<{
+      id: string;
+      name: string;
+      guildId: string | null;
+      group: "ticket" | "channel" | "thread" | "dm";
+    }>;
+    error?: string;
+  }>;
+  reactToMessage: (payload: {
+    accountIds: number[];
+    messageLink: string;
+    emoji: string;
+    customEmoji?: string;
+    channelId?: string;
+  }) => Promise<{
+    ok: boolean;
+    reacted?: number;
+    failed?: number;
+    captchaCount?: number;
+    results?: Array<{
+      accountId: number;
+      accountLabel: string;
+      ok: boolean;
+      error?: string;
+      checkpointId?: string;
+    }>;
+    error?: string;
+  }>;
   startCampaign: (id: string) => Promise<{ ok: boolean }>;
   pauseCampaign: (id: string) => Promise<{ ok: boolean }>;
   cancelCampaign: (id: string) => Promise<{ ok: boolean }>;

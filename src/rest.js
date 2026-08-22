@@ -195,6 +195,44 @@ async function fetchChannelMessages(token, channelId, limit = 50) {
     .reverse();
 }
 
+/** Full message objects (includes reactions) for emoji lookup. */
+async function fetchRecentChannelMessages(token, channelId, limit = 100) {
+  const cap = Math.min(Math.max(Number(limit) || 100, 1), 100);
+  const data = await discordRequest(token, "GET", `/channels/${channelId}/messages?limit=${cap}`);
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchChannel(token, channelId, opts = {}) {
+  return discordRequest(token, "GET", `/channels/${channelId}`, null, opts);
+}
+
+async function fetchGuildChannels(token, guildId, opts = {}) {
+  const data = await discordRequest(token, "GET", `/guilds/${guildId}/channels`, null, opts);
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchChannelMessage(token, channelId, messageId, opts = {}) {
+  const guildId = opts.guildId || "@me";
+  return discordRequest(token, "GET", `/channels/${channelId}/messages/${messageId}`, null, {
+    ...opts,
+    referer: opts.referer || `https://discord.com/channels/${guildId}/${channelId}/${messageId}`,
+  });
+}
+
+async function addReaction(token, channelId, messageId, emojiEncoded, captchaOpts = {}) {
+  const guildId = captchaOpts.guildId || "@me";
+  return discordRequest(
+    token,
+    "PUT",
+    `/channels/${channelId}/messages/${messageId}/reactions/${emojiEncoded}/@me`,
+    null,
+    {
+      ...captchaOpts,
+      referer: captchaOpts.referer || `https://discord.com/channels/${guildId}/${channelId}/${messageId}`,
+    }
+  );
+}
+
 async function sendDM(token, userId, content, captchaOpts = {}) {
   const ch = await openDM(token, userId, captchaOpts);
   return sendMessage(token, ch.id, content, captchaOpts);
@@ -229,6 +267,11 @@ module.exports = {
   fetchUser,
   setStatusSetting,
   fetchChannelMessages,
+  fetchRecentChannelMessages,
+  fetchChannel,
+  fetchGuildChannels,
+  fetchChannelMessage,
+  addReaction,
   fetchDMChannels,
   getInvite,
   joinInvite,

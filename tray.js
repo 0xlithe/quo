@@ -18,7 +18,6 @@ const { openCaptchaSolverWindow } = require("./src/captcha-window");
 const {
   DATA_DIR,
   CONFIG_PATH,
-  EXAMPLE_PATH,
   ICON_PATH,
   TRAY_PNG,
   ICON_FALLBACK,
@@ -30,9 +29,9 @@ const {
 } = require("./src/main/constants");
 const { TokenVault } = require("./src/main/token-vault");
 const { ConfigStore } = require("./src/main/config-store");
-const { SECURITY_HEADERS, createSenderGuard, registerWebContentsSecurity } = require("./src/main/security");
+const { SECURITY_HEADERS, createSenderGuard, registerWebContentsSecurity, safeOpenExternal } = require("./src/main/security");
 const { registerIpcHandlers } = require("./src/main/register-ipc");
-const { initAutoUpdater } = require("./src/main/updater");
+const { initAutoUpdater, getAutoUpdater, getGithubPublishConfig } = require("./src/main/updater");
 const { AccountSyncService } = require("./src/account-sync");
 
 // Serve the built renderer from a real secure origin (app://local/...) so ES
@@ -439,16 +438,18 @@ function startClients() {
   const cfg = loadConfig();
   if (cfg.error) {
     pushLog("[error]", cfg.error.replace(/\n+/g, " "), "offline");
-    dialog.showMessageBox({
-      type: "warning",
-      title: "Discord Multi-Status",
-      message: "Could not start",
-      detail: cfg.error,
-      buttons: ["Open config folder", "OK"],
-      defaultId: 1,
-    }).then((res) => {
-      if (res.response === 0) shell.showItemInFolder(EXAMPLE_PATH);
-    });
+    dialog
+      .showMessageBox({
+        type: "warning",
+        title: "QuO",
+        message: "Could not load settings",
+        detail: cfg.error,
+        buttons: ["Open settings folder", "OK"],
+        defaultId: 1,
+      })
+      .then((res) => {
+        if (res.response === 0) shell.showItemInFolder(path.dirname(CONFIG_PATH));
+      });
     refreshTray();
     return;
   }
@@ -485,6 +486,10 @@ function startClients() {
   });
 
   if (accountSync) accountSync.scheduleStartup(managed);
+
+  if (cfg.accounts.length === 0) {
+    pushLog("[system]", "No accounts yet — open Settings to add tokens", "connecting");
+  }
 
   refreshTray();
   broadcastAccounts();
@@ -633,7 +638,7 @@ function scheduleRefresh() {
 function refreshTray() {
   if (!tray) return;
   const summary = summaryText();
-  tray.setToolTip(`Discord Multi-Status — ${summary}`);
+  tray.setToolTip(`QuO — ${summary}`);
   if (logWindow && !logWindow.isDestroyed()) logWindow.webContents.send("summary", summary);
   broadcastAccounts();
 
@@ -657,7 +662,7 @@ function refreshTray() {
   });
 
   const template = [
-    { label: "Discord Multi-Status", enabled: false },
+    { label: "QuO", enabled: false },
     { label: summary, enabled: false },
     { type: "separator" },
     {
@@ -683,7 +688,7 @@ function openConfig() {
   if (fs.existsSync(CONFIG_PATH)) {
     shell.openPath(CONFIG_PATH);
   } else {
-    shell.showItemInFolder(EXAMPLE_PATH);
+    shell.showItemInFolder(path.dirname(CONFIG_PATH));
   }
 }
 
@@ -696,7 +701,7 @@ function createLogWindow({ showOnReady = false } = {}) {
     minHeight: 520,
     show: false,
     frame: false,
-    title: "Discord Multi-Status",
+    title: "QuO",
     backgroundColor: "#000000",
     icon: appIconPath(),
     autoHideMenuBar: true,
@@ -855,7 +860,9 @@ app.on("window-all-closed", (e) => {
 });
 
 app.whenReady().then(() => {
-  if (process.platform === "win32") app.setAppUserModelId("com.discord.multistatus");
+  if (process.platform === "win32") app.setAppUserModelId("com.quo.statusquo");
+
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 
   const RENDERER_DIR = path.join(__dirname, "dist", "renderer");
 
@@ -888,14 +895,86 @@ app.whenReady().then(() => {
   }
 
   tray = new Tray(trayIcon());
-  tray.setToolTip("Discord Multi-Status");
+  tray.setToolTip("QuO");
   tray.on("click", showLogWindow);
   tray.on("double-click", showLogWindow);
 
   createLogWindow({ showOnReady: !IS_TEST_RUN });
   refreshTray();
 
-  initAutoUpdater({ pushLog });
+  initAutoUpdater({
+    pushLog,
+    getLogWindow,
+    onUpdateAvailable: (info) => {
+      const { owner, repo } = getGithubPublishConfig();
+      const releasesUrl = `https://github.com/${owner}/${repo}/releases/latest`;
+
+      const promptDownload = () => {
+        const win = getLogWindow();
+        if (!win || win.isDestroyed()) return;
+        dialog
+          .showMessageBox(win, {
+            type: "info",
+            title: "QuO — Update available",
+            message: `Version ${info.version} is ready`,
+            detail: "Download now to install on next quit, or grab the installer from GitHub.",
+            buttons: ["Download", "Open GitHub", "Later"],
+            defaultId: 0,
+            cancelId: 2,
+          })
+          .then((res) => {
+            if (res.response === 0) {
+              getAutoUpdater()
+                ?.downloadUpdate()
+                .catch(() => safeOpenExternal(releasesUrl));
+            } else if (res.response === 1) {
+              safeOpenExternal(releasesUrl);
+            }
+          })
+          .catch(() => {});
+      };
+
+      if (Notification.isSupported()) {
+        try {
+          const n = new Notification({
+            title: "QuO — Update available",
+            body: `Version ${info.version} is ready to download.`,
+            silent: false,
+          });
+          n.on("click", () => {
+            showLogWindow();
+            promptDownload();
+          });
+          n.show();
+        } catch {
+          /* ignore */
+        }
+      }
+
+      promptDownload();
+    },
+    onUpdateDownloaded: (info) => {
+      const win = getLogWindow();
+      if (!win || win.isDestroyed()) return;
+      dialog
+        .showMessageBox(win, {
+          type: "info",
+          title: "QuO — Update ready",
+          message: `Version ${info.version} downloaded`,
+          detail: "Quit QuO to install the update.",
+          buttons: ["Quit and install", "Later"],
+          defaultId: 0,
+          cancelId: 1,
+        })
+        .then((res) => {
+          if (res.response === 0) {
+            isQuitting = true;
+            getAutoUpdater()?.quitAndInstall(false, true);
+          }
+        })
+        .catch(() => {});
+    },
+  });
 
   if (IS_TEST_RUN && !IS_E2E_RUN) {
     // A test/smoke boot must NOT open real gateway sessions or linger in the

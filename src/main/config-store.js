@@ -1,8 +1,9 @@
 "use strict";
 
 const fs = require("fs");
+const path = require("path");
 const { normalizeLanes, sanitizeAccountLane } = require("../lanes");
-const { CONFIG_PATH } = require("./constants");
+const { CONFIG_PATH, BUNDLED_EXAMPLE_PATH } = require("./constants");
 
 /**
  * Read/write config.json without ever persisting tokens (vault holds secrets).
@@ -11,6 +12,32 @@ class ConfigStore {
   constructor(tokenVault, pushLog) {
     this.tokenVault = tokenVault;
     this.pushLog = pushLog || (() => {});
+  }
+
+  /** Create a fresh config in userData on first packaged launch. */
+  ensureConfigExists() {
+    if (fs.existsSync(CONFIG_PATH)) return false;
+
+    fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
+
+    let raw;
+    try {
+      raw = JSON.parse(fs.readFileSync(BUNDLED_EXAMPLE_PATH, "utf8"));
+      if (!raw || typeof raw !== "object") throw new Error("bad example");
+      delete raw._comment;
+      raw.accounts = [];
+    } catch {
+      raw = { defaults: { status: "online" }, accounts: [] };
+    }
+
+    if (!Array.isArray(raw.accounts)) raw.accounts = [];
+    if (!raw.defaults || typeof raw.defaults !== "object") raw.defaults = { status: "online" };
+
+    const saved = this.writeRaw(raw);
+    if (saved.ok) {
+      this.pushLog("[system]", "Created config — add accounts in Settings", "connecting");
+    }
+    return saved.ok;
   }
 
   readRaw() {
@@ -33,6 +60,7 @@ class ConfigStore {
 
   writeRaw(raw) {
     try {
+      fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
       const safe = { ...raw };
       if (Array.isArray(safe.accounts)) {
         safe.accounts = safe.accounts.map((a) => {
@@ -63,9 +91,8 @@ class ConfigStore {
   }
 
   loadForRuntime() {
-    if (!fs.existsSync(CONFIG_PATH)) {
-      return { error: `config.json not found.\n\nCopy config.example.json to config.json and add your accounts.` };
-    }
+    this.ensureConfigExists();
+
     let raw;
     try {
       raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
@@ -90,12 +117,8 @@ class ConfigStore {
       })
       .filter(Boolean);
 
-    if (valid.length === 0) {
-      return { error: "No valid accounts in config.\nAdd at least one account with a token (Settings or config migration)." };
-    }
-
     return {
-      defaults: raw.defaults || {},
+      defaults: raw.defaults || { status: "online" },
       accounts: valid,
       lanes,
       triage: raw.triage,

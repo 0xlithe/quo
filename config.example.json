@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to config.json. On first tray launch, tokens are migrated to an encrypted vault (data/token-vault.json). You can paste tokens here once or add them via Settings.",
+  "_comment": "Copy to config.json for CLI use, or add accounts via Settings in the tray app. Packaged installs store config in your user profile automatically.",
 
   "defaults": {
     "status": "online"
@@ -34,16 +34,16 @@
   },
 
   "ticketTool": {
-    "enabled": true,
-    "guildId": "1425554025071509656",
-    "panelChannelId": "1480859629817823344",
+    "enabled": false,
+    "guildId": "YOUR_GUILD_ID",
+    "panelChannelId": "YOUR_PANEL_CHANNEL_ID",
     "closeCommand": "$close",
     "deleteCommand": "$delete"
   },
 
   "tickets": {
-    "guildId": "1425554025071509656",
-    "serverName": "Splyc Clipping",
+    "guildId": "YOUR_GUILD_ID",
+    "serverName": "Your Server",
     "channelPrefix": "ticket-",
     "lanes": [
       {
@@ -61,7 +61,7 @@
       {
         "id": "general",
         "label": "General",
-        "keywords": ["help", "question", "support", "issue", "clip", "clipping"],
+        "keywords": ["help", "question", "support", "issue"],
         "channelPatterns": ["general", "support", "ticket"]
       }
     ]

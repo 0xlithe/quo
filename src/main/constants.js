@@ -1,14 +1,20 @@
 "use strict";
 
 const path = require("path");
+const { app } = require("electron");
 
 const ROOT = path.join(__dirname, "..", "..");
+const packaged = app.isPackaged;
+/** Writable profile root — install dir in dev, userData when packaged. */
+const USER_ROOT = packaged ? app.getPath("userData") : ROOT;
 
 module.exports = {
   ROOT,
-  DATA_DIR: path.join(ROOT, "data"),
-  CONFIG_PATH: path.join(ROOT, "config.json"),
-  EXAMPLE_PATH: path.join(ROOT, "config.example.json"),
+  USER_ROOT,
+  DATA_DIR: path.join(USER_ROOT, "data"),
+  CONFIG_PATH: path.join(USER_ROOT, "config.json"),
+  /** Shipped template (read-only inside asar when packaged). */
+  BUNDLED_EXAMPLE_PATH: path.join(ROOT, "config.example.json"),
   ICON_PATH: path.join(ROOT, "assets", "icon.ico"),
   TRAY_PNG: path.join(ROOT, "assets", "tray.png"),
   ICON_FALLBACK: path.join(ROOT, "assets", "tray.png"),

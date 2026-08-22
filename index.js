@@ -71,7 +71,7 @@ function timestamp() {
 
 function printBanner(count) {
   console.log("");
-  console.log(c("bold", "  Discord Multi-Status"));
+  console.log(c("bold", "  QuO"));
   console.log(c("dim", `  Keeping ${count} account(s) online. Press Ctrl+C to stop.`));
   console.log(c("dim", "  ----------------------------------------------------"));
   console.log("");

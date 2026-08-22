@@ -122,6 +122,10 @@ contextBridge.exposeInMainWorld("statusAPI", {
   createCampaign: (payload: unknown) => ipcRenderer.invoke("create-campaign", payload || {}),
   sendMessages: (payload: unknown) => ipcRenderer.invoke("send-messages", payload || {}),
   joinAccountsInvite: (payload: unknown) => ipcRenderer.invoke("join-accounts-invite", payload || {}),
+  previewMessageLink: (payload: unknown) => ipcRenderer.invoke("preview-message-link", payload || {}),
+  listReactionChannels: (payload: unknown) =>
+    ipcRenderer.invoke("list-reaction-channels", payload || {}),
+  reactToMessage: (payload: unknown) => ipcRenderer.invoke("react-to-message", payload || {}),
   startCampaign: (id: string) => {
     if (typeof id !== "string" || !id.trim()) return Promise.resolve({ ok: false, success: false });
     return ipcRenderer.invoke("start-campaign", { id: id.trim() });

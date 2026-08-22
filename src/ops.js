@@ -63,10 +63,12 @@ class OpsHub {
 
   cacheChannel(id, meta) {
     if (!id) return;
+    const prev = this.channels.get(String(id));
     this.channels.set(String(id), {
-      name: meta.name || this.channels.get(String(id))?.name || "",
-      type: meta.type ?? this.channels.get(String(id))?.type ?? 0,
-      parentId: meta.parentId || this.channels.get(String(id))?.parentId,
+      name: meta.name || prev?.name || "",
+      type: meta.type ?? prev?.type ?? 0,
+      parentId: meta.parentId || prev?.parentId,
+      guildId: meta.guildId || prev?.guildId || null,
     });
   }
 
@@ -86,7 +88,12 @@ class OpsHub {
 
   handleChannel(slot, ch) {
     if (!ch || !ch.id) return null;
-    this.cacheChannel(ch.id, { name: ch.name, type: ch.type, parentId: ch.parentId });
+    this.cacheChannel(ch.id, {
+      name: ch.name,
+      type: ch.type,
+      parentId: ch.parentId,
+      guildId: ch.guildId || null,
+    });
 
     const channelMeta = { guildId: ch.guildId, name: ch.name || this.channelName(ch.id) };
     if (!isSplycTicketChannel(channelMeta, this.ticketsConfig)) return null;
@@ -268,6 +275,7 @@ class OpsHub {
       name: d.name || "",
       type: d.type || 11,
       parentId: d.parent_id,
+      guildId: d.guild_id || null,
     });
 
     const config = { lanes: this.lanes, triage: this.triageConfig };

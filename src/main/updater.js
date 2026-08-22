@@ -17,7 +17,7 @@ function getAutoUpdater() {
 
 /** Default update feed: https://github.com/0xlithe/statusquo/releases */
 function getGithubPublishConfig() {
-  const envRepo = process.env.QUO_UPDATE_REPO;
+  const envRepo = !app.isPackaged ? process.env.QUO_UPDATE_REPO : null;
   if (envRepo && envRepo.includes("/")) {
     const [owner, name] = envRepo.split("/").map((s) => s.trim());
     if (owner && name) return { owner, repo: name };
@@ -39,7 +39,7 @@ function getGithubPublishConfig() {
 /**
  * Check for updates in packaged builds only. Never exposed to renderer via IPC.
  */
-function initAutoUpdater({ pushLog, onUpdateAvailable }) {
+function initAutoUpdater({ pushLog, getLogWindow, onUpdateAvailable, onUpdateDownloaded }) {
   if (!app.isPackaged) return;
 
   const updater = getAutoUpdater();
@@ -53,7 +53,7 @@ function initAutoUpdater({ pushLog, onUpdateAvailable }) {
   updater.setFeedURL({ provider: "github", owner, repo });
 
   updater.on("update-available", (info) => {
-    pushLog("[update]", `Version ${info.version} available — see github.com/${owner}/${repo}/releases`, "connecting");
+    pushLog("[update]", `Version ${info.version} available`, "connecting");
     if (typeof onUpdateAvailable === "function") {
       onUpdateAvailable(info);
     }
@@ -68,7 +68,10 @@ function initAutoUpdater({ pushLog, onUpdateAvailable }) {
   });
 
   updater.on("update-downloaded", (info) => {
-    pushLog("[update]", `Downloaded ${info.version} — will install on quit`, "online");
+    pushLog("[update]", `Downloaded ${info.version} — ready to install on quit`, "online");
+    if (typeof onUpdateDownloaded === "function") {
+      onUpdateDownloaded(info);
+    }
   });
 
   setTimeout(() => {

@@ -9,6 +9,7 @@ const {
   MAX_CAMPAIGN_NAME_LENGTH,
   VALID_STATUSES,
 } = require("./constants");
+const { sanitizeMessageInput } = require("../message-react");
 
 function clampString(value, maxLen) {
   if (typeof value !== "string") return "";
@@ -132,6 +133,18 @@ function validateSendDistribution(mode) {
   return "split";
 }
 
+function validateMessageLinkInput(input) {
+  const s = sanitizeMessageInput(input);
+  if (!s || s.length > 512) return null;
+  return s;
+}
+
+function validateReactionEmojiInput(input) {
+  const s = String(input || "").trim();
+  if (!s || s.length > 128) return null;
+  return s;
+}
+
 module.exports = {
   parseRecipientIds,
   validateStatus,
@@ -150,6 +163,8 @@ module.exports = {
   validateAvatarDataUri,
   validateInviteInput,
   validateSendDistribution,
+  validateMessageLinkInput,
+  validateReactionEmojiInput,
   MAX_MESSAGE_LENGTH,
   MAX_RECIPIENTS,
   MAX_TOKENS_PER_ADD,

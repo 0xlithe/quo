@@ -23,6 +23,8 @@ export const STATUS_EMOJI_OPTIONS: { char: string; name: string }[] = [
   { char: "✅", name: "white_check_mark" },
   { char: "❌", name: "x" },
   { char: "👀", name: "eyes" },
+  { char: "👍", name: "thumbsup" },
+  { char: "👎", name: "thumbsdown" },
   { char: "🫡", name: "saluting_face" },
 ];
 
@@ -47,4 +49,14 @@ export function formatCustomStatusLine(text: string, emojiName?: string): string
   if (glyph && body) return `${glyph} ${body}`;
   if (glyph) return glyph;
   return body;
+}
+
+/** True when input is a Discord server emoji (id, name:id, or <:name:id>), not unicode. */
+export function isCustomServerEmojiInput(raw: string) {
+  const s = String(raw || "").trim();
+  if (!s) return false;
+  if (/^<(?:a)?:[\w~+-]+:\d{15,22}>$/i.test(s)) return true;
+  if (/^[\w~+-]+:\d{15,22}$/.test(s)) return true;
+  if (/^\d{15,22}$/.test(s)) return true;
+  return false;
 }

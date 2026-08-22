@@ -14,6 +14,7 @@ export default defineConfig({
   build: {
     outDir: resolve(__dirname, "dist/renderer"),
     emptyOutDir: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 1500,
   },
 });

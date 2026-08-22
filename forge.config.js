@@ -2,9 +2,32 @@ const osxSignIdentity = process.env.APPLE_IDENTITY || process.env.CSC_NAME;
 const windowsCertFile = process.env.WINDOWS_CERT_FILE || process.env.CSC_LINK;
 const windowsCertPassword = process.env.WINDOWS_CERT_PASSWORD || process.env.CSC_KEY_PASSWORD;
 
+/** Paths excluded from the packaged app (dev-only, secrets, local state). */
+const PACKAGER_IGNORE = [
+  /^\/\.git(?:\/|$)/,
+  /^\/\.github(?:\/|$)/,
+  /^\/\.cursor(?:\/|$)/,
+  /^\/tests(?:\/|$)/,
+  /^\/scripts\/dev(?:\/|$)/,
+  /^\/out(?:\/|$)/,
+  /^\/data(?:\/|$)/,
+  /^\/config\.json$/,
+  /^\/playwright\.config\.mjs$/,
+  /^\/vite\.config\.mts$/,
+  /^\/tsconfig\.json$/,
+  /^\/start\.bat$/,
+  /^\/start-hidden\.vbs$/,
+  /^\/start-tray\.vbs$/,
+  /^\/Statusquo-tray\.vbs$/,
+  /^\/Statusquo-tray\.lnk$/,
+  /^\/index\.js$/,
+];
+
 module.exports = {
   packagerConfig: {
     asar: true,
+    prune: true,
+    ignore: PACKAGER_IGNORE,
     icon: "./assets/icon.ico",
     executableName: "QuO",
     appBundleId: "com.quo.statusquo",
@@ -55,7 +78,7 @@ module.exports = {
           name: "statusquo",
         },
         draft: true,
-        prerelease: false,
+        prerelease: true,
       },
     },
   ],

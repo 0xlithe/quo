@@ -25,7 +25,21 @@ const {
   validateAvatarDataUri,
   validateInviteInput,
   validateSendDistribution,
+  validateMessageLinkInput,
+  validateReactionEmojiInput,
 } = require("./ipc-limits");
+const {
+  parseMessageLink,
+  parseCustomEmojiInput,
+  resolveReactionEmoji,
+  customEmojiResolutionError,
+  addReaction,
+  fetchChannelMessage,
+  formatMessagePreview,
+  formatReactionError,
+  resolveMessageTarget,
+  messageTargetNotFoundError,
+} = require("../message-react");
 const { MAX_OPT_IN_USERS_RETURN } = require("./constants");
 const { generateAccountId } = require("./token-vault");
 const {
@@ -43,7 +57,7 @@ const {
 } = require("../account-studio");
 const { acceptGuildInvite, parseInviteCode } = require("../join-invite");
 const { openCaptchaSolverWindow } = require("../captcha-window");
-const { setStatusSetting, sleep } = require("../rest");
+const { setStatusSetting, sleep, fetchDMChannels, fetchChannel, fetchGuildChannels } = require("../rest");
 
 function registerIpcHandlers(ctx) {
   const {
@@ -94,6 +108,133 @@ function registerIpcHandlers(ctx) {
 
   function writeRawConfig(raw) {
     return configStore.writeRaw(raw);
+  }
+
+  function reactionChannelCandidates(extraChannelId) {
+    const ids = new Set();
+    if (extraChannelId) ids.add(String(extraChannelId));
+    for (const ticket of opsHub.ticketsSnapshot()) {
+      if (ticket && ticket.channelId) ids.add(String(ticket.channelId));
+    }
+    for (const channelId of opsHub.channels.keys()) {
+      ids.add(String(channelId));
+    }
+    try {
+      const cfg = normalizeTicketToolConfig(readRawConfig());
+      if (cfg.panelChannelId) ids.add(String(cfg.panelChannelId));
+      if (cfg.guildId) {
+        /* guild id alone is not a channel — skip */
+      }
+    } catch {
+      /* ignore */
+    }
+    return [...ids];
+  }
+
+  async function reactionChannelCandidatesForToken(token, extraChannelId) {
+    const ids = reactionChannelCandidates(extraChannelId);
+    try {
+      const dms = await fetchDMChannels(token);
+      for (const ch of dms) {
+        if (ch && ch.id) ids.push(String(ch.id));
+      }
+    } catch {
+      /* ignore */
+    }
+    return [...new Set(ids)];
+  }
+
+  function channelGroupForType(type) {
+    if (type === 1 || type === 3) return "dm";
+    if (type === 10 || type === 11 || type === 12) return "thread";
+    return "channel";
+  }
+
+  async function buildReactionChannelList(accountId) {
+    const seen = new Map();
+    const add = (entry) => {
+      if (!entry?.id) return;
+      const id = String(entry.id);
+      if (seen.has(id)) return;
+      seen.set(id, {
+        id,
+        name: String(entry.name || id).trim() || id,
+        guildId: entry.guildId || null,
+        group: entry.group || "channel",
+      });
+    };
+
+    for (const ticket of opsHub.ticketsSnapshot()) {
+      if (!ticket?.channelId) continue;
+      add({
+        id: ticket.channelId,
+        name: ticket.name || opsHub.channelName(ticket.channelId) || ticket.channelId,
+        guildId: ticket.guildId || null,
+        group: "ticket",
+      });
+    }
+
+    for (const [id, ch] of opsHub.channels) {
+      add({
+        id,
+        name: ch.name || `#${String(id).slice(-4)}`,
+        guildId: ch.guildId || null,
+        group: channelGroupForType(ch.type),
+      });
+    }
+
+    const slot =
+      (validateAccountId(accountId) ? getManaged().find((m) => m.id === accountId) : null) ||
+      getManaged().find((m) => m.client?.token);
+    const token = slot?.client?.token;
+
+    if (token) {
+      try {
+        const cfg = readRawConfig();
+        const guildId = cfg.tickets?.guildId;
+        if (guildId) {
+          const guildChannels = await fetchGuildChannels(token, guildId);
+          for (const ch of guildChannels) {
+            if (!ch?.id) continue;
+            const type = ch.type ?? 0;
+            if (type !== 0 && type !== 5 && type !== 15) continue;
+            add({
+              id: ch.id,
+              name: ch.name || `#${String(ch.id).slice(-4)}`,
+              guildId: ch.guild_id || guildId,
+              group: "channel",
+            });
+          }
+        }
+      } catch {
+        /* ignore guild channel fetch */
+      }
+
+      try {
+        const dms = await fetchDMChannels(token);
+        for (const ch of dms) {
+          if (!ch?.id) continue;
+          const peer = Array.isArray(ch.recipients) ? ch.recipients[0] : null;
+          const peerName =
+            (peer && (peer.global_name || peer.username)) || (ch.type === 3 ? "Group DM" : "DM");
+          add({
+            id: ch.id,
+            name: peerName,
+            guildId: null,
+            group: ch.type === 3 ? "dm" : "dm",
+          });
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    const order = { ticket: 0, channel: 1, thread: 2, dm: 3 };
+    return [...seen.values()].sort((a, b) => {
+      const g = (order[a.group] ?? 9) - (order[b.group] ?? 9);
+      if (g !== 0) return g;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    });
   }
 
   function buildCampaignPayload(payload, slot) {
@@ -736,6 +877,216 @@ function registerIpcHandlers(ctx) {
     return ok({
       ok: joined > 0 || captchaCount > 0,
       joined,
+      failed: results.filter((r) => !r.ok).length,
+      captchaCount,
+      results,
+    });
+  });
+
+  guardedHandle("list-reaction-channels", async (_e, payload) => {
+    const accountId = payload && payload.accountId;
+    try {
+      const channels = await buildReactionChannelList(accountId);
+      return ok({ channels });
+    } catch (err) {
+      return fail(err.message || "Could not load channels.");
+    }
+  });
+
+  guardedHandle("preview-message-link", async (_e, payload) => {
+    const link = validateMessageLinkInput(payload && payload.messageLink);
+    if (!link) return fail("Paste a message ID or link.");
+    const parsed = parseMessageLink(link);
+    if (!parsed) return fail(messageTargetNotFoundError(false));
+
+    const accountId = payload && payload.accountId;
+    const slot =
+      (validateAccountId(accountId) ? getManaged().find((m) => m.id === accountId) : null) ||
+      getManaged().find((m) => m.client?.token);
+    if (!slot || !slot.client?.token) return fail("No connected account available to preview.");
+
+    const extraChannel = validateGuildId(payload && payload.channelId);
+    let parsedTarget = parsed;
+    if (!parsedTarget.channelId && extraChannel && parsedTarget.messageId) {
+      parsedTarget = { ...parsedTarget, channelId: extraChannel, needsChannelResolve: false };
+    }
+
+    try {
+      const candidates = await reactionChannelCandidatesForToken(slot.client.token, extraChannel);
+      const target = await resolveMessageTarget(slot.client.token, parsedTarget, candidates);
+      if (!target || !target.channelId) {
+        return fail(messageTargetNotFoundError(parsedTarget.needsChannelResolve));
+      }
+      const message = await fetchChannelMessage(slot.client.token, target.channelId, target.messageId);
+      const preview = formatMessagePreview(message, target);
+      if (!preview) return fail("Could not read message.");
+      return ok({ preview });
+    } catch (err) {
+      return fail(formatReactionError(err));
+    }
+  });
+
+  guardedHandle("react-to-message", async (_e, payload) => {
+    const idList = validateAccountIds(payload && payload.accountIds);
+    if (idList.length === 0) return fail("Pick at least one account.");
+
+    const link = validateMessageLinkInput(payload && payload.messageLink);
+    if (!link) return fail("Paste a message ID or link.");
+    const parsed = parseMessageLink(link);
+    if (!parsed) return fail(messageTargetNotFoundError(false));
+
+    const pickerEmoji = validateReactionEmojiInput(payload && payload.emoji);
+    const customField = validateReactionEmojiInput(payload && payload.customEmoji);
+    const customEmojiRaw =
+      customField && parseCustomEmojiInput(customField) ? customField : null;
+    if (!pickerEmoji && !customEmojiRaw) return fail("Pick an emoji to react with.");
+
+    const slots = idList
+      .map((id) => getManaged().find((m) => m.id === id))
+      .filter((slot) => slot && slot.client?.token);
+
+    if (slots.length === 0) return fail("Selected accounts are not connected.");
+
+    const extraChannel = validateGuildId(payload && payload.channelId);
+    let parsedTarget = parsed;
+    if (!parsedTarget.channelId && extraChannel && parsedTarget.messageId) {
+      parsedTarget = { ...parsedTarget, channelId: extraChannel, needsChannelResolve: false };
+    }
+
+    let target = parsedTarget.channelId ? parsedTarget : null;
+
+    if (!target || !target.channelId) {
+      for (const slot of slots) {
+        try {
+          const candidates = await reactionChannelCandidatesForToken(slot.client.token, extraChannel);
+          target = await resolveMessageTarget(slot.client.token, parsedTarget, candidates);
+          if (target && target.channelId) break;
+        } catch (err) {
+          if (err.status !== 404 && err.status !== 403) {
+            return fail(formatReactionError(err));
+          }
+        }
+      }
+    }
+
+    if (!target || !target.channelId) {
+      return fail(messageTargetNotFoundError(parsedTarget.needsChannelResolve));
+    }
+
+    const probeToken = slots[0].client.token;
+    if (!target.guildId && target.channelId) {
+      try {
+        const ch = await fetchChannel(probeToken, target.channelId);
+        if (ch && ch.guild_id) target = { ...target, guildId: ch.guild_id };
+      } catch {
+        /* ignore */
+      }
+    }
+    const findGuildEmoji = (guildId, emojiId) => {
+      for (const s of slots) {
+        const name = s.client?.findGuildEmoji?.(guildId, emojiId);
+        if (name) return name;
+      }
+      return null;
+    };
+    const emojiCtx = {
+      guildId: target.guildId,
+      channelId: target.channelId,
+      messageId: target.messageId,
+      findGuildEmoji,
+      extraTokens: slots.map((s) => s.client.token),
+    };
+    let emojiEncoded = null;
+    let emojiUsed = pickerEmoji;
+    if (customEmojiRaw) {
+      emojiEncoded = await resolveReactionEmoji(probeToken, customEmojiRaw, emojiCtx);
+      if (emojiEncoded) emojiUsed = customEmojiRaw;
+    }
+    if (!emojiEncoded && pickerEmoji) {
+      emojiEncoded = await resolveReactionEmoji(probeToken, pickerEmoji, emojiCtx);
+      emojiUsed = pickerEmoji;
+    }
+    if (!emojiEncoded) {
+      return fail(
+        customEmojiRaw
+          ? customEmojiResolutionError(customEmojiRaw)
+          : "Pick an emoji to react with."
+      );
+    }
+
+    let reacted = 0;
+    let captchaCount = 0;
+    const results = [];
+
+    const reactOpts = { guildId: target.guildId || "@me" };
+
+    for (let i = 0; i < slots.length; i += 1) {
+      const slot = slots[i];
+      const resolved = { token: slot.client.token, slot };
+      try {
+        await addReaction(
+          resolved.token,
+          target.channelId,
+          target.messageId,
+          emojiEncoded,
+          reactOpts
+        );
+        reacted += 1;
+        pushLog(slot.label, `reacted in #${target.channelId.slice(-4)}`, slot.state);
+        results.push({
+          accountId: slot.id,
+          accountLabel: slot.label,
+          ok: true,
+        });
+      } catch (err) {
+        if (err.kind === "captcha") {
+          const checkpointId = enqueueStudioCaptcha(resolved, err, {
+            accountLabel: slot.label,
+            operation: "add_reaction",
+            operationLabel: "Add reaction to message",
+            customRetry: async (token, captchaOpts) =>
+              addReaction(token, target.channelId, target.messageId, emojiEncoded, {
+                ...reactOpts,
+                ...captchaOpts,
+              }),
+            meta: { messageLink: link, channelId: target.channelId, messageId: target.messageId, emoji: emojiUsed },
+          });
+          if (checkpointId) {
+            captchaCount += 1;
+            results.push({
+              accountId: slot.id,
+              accountLabel: slot.label,
+              ok: false,
+              error: "CAPTCHA required",
+              checkpointId,
+            });
+          } else {
+            results.push({
+              accountId: slot.id,
+              accountLabel: slot.label,
+              ok: false,
+              error: studioError(err),
+            });
+          }
+        } else {
+          const errMsg = formatReactionError(err, { stage: "react" });
+          pushLog(slot.label, `react failed: ${errMsg}`, slot.state);
+          results.push({
+            accountId: slot.id,
+            accountLabel: slot.label,
+            ok: false,
+            error: errMsg,
+          });
+        }
+      }
+      if (i < slots.length - 1) await sleep(800);
+    }
+
+    if (captchaCount > 0) broadcastCheckpoints(checkpointStore.snapshot());
+
+    return ok({
+      ok: reacted > 0 || captchaCount > 0,
+      reacted,
       failed: results.filter((r) => !r.ok).length,
       captchaCount,
       results,
