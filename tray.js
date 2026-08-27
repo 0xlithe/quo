@@ -27,6 +27,8 @@ const {
   STATUS_LABEL,
   MAX_LOG_BUFFER,
 } = require("./src/main/constants");
+const APP_USER_MODEL_ID = "com.quo.statusquo";
+if (process.platform === "win32") app.setAppUserModelId(APP_USER_MODEL_ID);
 const { TokenVault } = require("./src/main/token-vault");
 const { ConfigStore } = require("./src/main/config-store");
 const { SECURITY_HEADERS, createSenderGuard, registerWebContentsSecurity, safeOpenExternal } = require("./src/main/security");
@@ -426,7 +428,11 @@ function reconnectSlot(slot, options = {}) {
   slot.health = "unknown";
   if (accountSync) accountSync.onStateChange(slot, "connecting");
   slot.client.stop();
-  setTimeout(() => slot.client.start(), 400);
+  if (slot._startTimer) clearTimeout(slot._startTimer);
+  slot._startTimer = setTimeout(() => {
+    slot._startTimer = null;
+    slot.client.start();
+  }, 400);
   if (!silent) {
     pushLog(slot.label, "reconnecting…", "connecting");
   }
@@ -614,6 +620,49 @@ function appIconPath() {
   return fs.existsSync(TRAY_PNG) ? TRAY_PNG : ICON_FALLBACK;
 }
 
+/** Windows uses the Start Menu shortcut icon for the taskbar when AUMID is set. */
+function ensureWindowsTaskbarShortcut() {
+  if (process.platform !== "win32") return;
+  app.setAppUserModelId(APP_USER_MODEL_ID);
+
+  const icon = app.isPackaged ? process.execPath : ICON_PATH;
+  if (!icon || !fs.existsSync(icon)) return;
+
+  const shortcutPath = path.join(
+    app.getPath("appData"),
+    "Microsoft",
+    "Windows",
+    "Start Menu",
+    "Programs",
+    "QuO.lnk"
+  );
+
+  const args = process.argv
+    .slice(1)
+    .filter((a) => a !== "--relaunch")
+    .map((a) => (/\s/.test(a) ? `"${a}"` : a))
+    .join(" ");
+
+  const opts = {
+    target: process.execPath,
+    args,
+    cwd: app.isPackaged ? path.dirname(process.execPath) : __dirname,
+    appUserModelId: APP_USER_MODEL_ID,
+    description: "QuO",
+    icon,
+    iconIndex: 0,
+  };
+
+  const mode = fs.existsSync(shortcutPath) ? "replace" : "create";
+  try {
+    if (!shell.writeShortcutLink(shortcutPath, mode, opts)) {
+      shell.writeShortcutLink(shortcutPath, "create", opts);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 function trayIcon() {
   const src = nativeImage.createFromPath(fs.existsSync(TRAY_PNG) ? TRAY_PNG : ICON_FALLBACK);
   if (src.isEmpty()) return nativeImage.createEmpty();
@@ -718,6 +767,15 @@ function createLogWindow({ showOnReady = false } = {}) {
       spellcheck: false,
     },
   });
+
+  const iconPath = appIconPath();
+  if (iconPath && fs.existsSync(iconPath)) {
+    try {
+      logWindow.setIcon(iconPath);
+    } catch {
+      /* ignore */
+    }
+  }
 
   logWindow.webContents.on("before-input-event", (event, input) => {
     if (!app.isPackaged && input.type === "keyDown" && input.control && !input.shift && !input.alt && (input.key === "R" || input.key === "r")) {
@@ -860,7 +918,7 @@ app.on("window-all-closed", (e) => {
 });
 
 app.whenReady().then(() => {
-  if (process.platform === "win32") app.setAppUserModelId("com.quo.statusquo");
+  ensureWindowsTaskbarShortcut();
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
 

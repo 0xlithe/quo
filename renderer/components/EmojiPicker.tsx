@@ -1,9 +1,62 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Smile } from "lucide-react";
 import { cn } from "../lib/utils";
-import { STATUS_EMOJI_OPTIONS, resolveEmojiGlyph } from "../lib/emoji";
+import { resolveEmojiGlyph, emojiMartData } from "../lib/emoji";
 import { EmojiGlyph } from "./EmojiGlyph";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+
+type MartEmoji = {
+  id?: string;
+  native?: string;
+};
+
+function storedFromMart(emoji: MartEmoji): string {
+  const native = String(emoji?.native || "").trim();
+  if (native) return native;
+  return String(emoji?.id || "").replace(/-/g, "_");
+}
+
+function DiscordEmojiPicker({ onSelect }: { onSelect: (stored: string) => void }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+
+    void (async () => {
+      const { Picker } = await import("emoji-mart");
+      if (cancelled || !hostRef.current) return;
+      const picker = new Picker({
+        data: emojiMartData,
+        theme: "dark",
+        set: "native",
+        autoFocus: true,
+        previewPosition: "bottom",
+        skinTonePosition: "preview",
+        maxFrequentRows: 2,
+        perLine: 8,
+        emojiButtonSize: 34,
+        emojiSize: 22,
+        emojiVersion: 15,
+        onEmojiSelect: (emoji: MartEmoji) => {
+          const stored = storedFromMart(emoji);
+          if (stored) onSelectRef.current(stored);
+        },
+      }) as unknown as HTMLElement;
+      host.replaceChildren(picker);
+    })();
+
+    return () => {
+      cancelled = true;
+      host.replaceChildren();
+    };
+  }, []);
+
+  return <div ref={hostRef} className="quo-emoji-mart" />;
+}
 
 export function CustomStatusField({
   value,
@@ -29,8 +82,10 @@ export function CustomStatusField({
   const [open, setOpen] = useState(false);
   const preview = resolveEmojiGlyph(emoji);
 
-  const pickEmoji = (name: string) => {
-    onEmojiChange(emoji === name ? "" : name);
+  const pickEmoji = (stored: string) => {
+    const current = resolveEmojiGlyph(emoji) || emoji;
+    const next = resolveEmojiGlyph(stored) || stored;
+    onEmojiChange(current && current === next ? "" : stored);
     setOpen(false);
   };
 
@@ -64,25 +119,13 @@ export function CustomStatusField({
             )}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-[280px] p-2" align="end">
-          <div className="grid grid-cols-8 gap-0.5">
-            {STATUS_EMOJI_OPTIONS.map(({ char, name }) => (
-              <button
-                key={name}
-                type="button"
-                title={name}
-                onClick={() => pickEmoji(name)}
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-md border text-[17px] leading-none transition-colors",
-                  emoji === name
-                    ? "border-accent bg-accent/15"
-                    : "border-transparent hover:border-border hover:bg-elevated"
-                )}
-              >
-                <EmojiGlyph>{char}</EmojiGlyph>
-              </button>
-            ))}
-          </div>
+        <PopoverContent
+          className="w-[324px] overflow-hidden p-0"
+          align="end"
+          collisionPadding={16}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          <DiscordEmojiPicker onSelect={pickEmoji} />
         </PopoverContent>
       </Popover>
     </div>
@@ -103,8 +146,8 @@ export function ReactionEmojiPicker({
   const [open, setOpen] = useState(false);
   const preview = resolveEmojiGlyph(emoji);
 
-  const pickEmoji = (name: string) => {
-    onEmojiChange(name);
+  const pickEmoji = (stored: string) => {
+    onEmojiChange(stored);
     setOpen(false);
   };
 
@@ -129,25 +172,13 @@ export function ReactionEmojiPicker({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px] p-2" align="start">
-        <div className="grid grid-cols-8 gap-0.5">
-          {STATUS_EMOJI_OPTIONS.map(({ char, name }) => (
-            <button
-              key={name}
-              type="button"
-              title={name}
-              onClick={() => pickEmoji(name)}
-              className={cn(
-                "flex size-8 items-center justify-center rounded-md border text-[17px] leading-none transition-colors",
-                emoji === name
-                  ? "border-accent bg-accent/15"
-                  : "border-transparent hover:border-border hover:bg-elevated"
-              )}
-            >
-              <EmojiGlyph>{char}</EmojiGlyph>
-            </button>
-          ))}
-        </div>
+      <PopoverContent
+        className="w-[324px] overflow-hidden p-0"
+        align="start"
+        collisionPadding={16}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <DiscordEmojiPicker onSelect={pickEmoji} />
       </PopoverContent>
     </Popover>
   );

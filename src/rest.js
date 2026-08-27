@@ -1,34 +1,15 @@
 "use strict";
 
-const API = "https://discord.com/api/v10";
+const { USER_AGENT, CLIENT_BUILD_NUMBER, getClientProperties } = require("./discord-client");
 
-/** Match gateway identify properties so REST and presence look like the same client. */
-const CLIENT_BUILD_NUMBER = 300000;
-const USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
+const API = "https://discord.com/api/v10";
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
 function buildSuperProperties() {
-  const props = {
-    os: "Windows",
-    browser: "Chrome",
-    device: "",
-    system_locale: "en-US",
-    browser_user_agent: USER_AGENT,
-    browser_version: "125.0.0.0",
-    os_version: "10",
-    referrer: "",
-    referring_domain: "",
-    referrer_current: "",
-    referring_domain_current: "",
-    release_channel: "stable",
-    client_build_number: CLIENT_BUILD_NUMBER,
-    client_event_source: null,
-  };
-  return Buffer.from(JSON.stringify(props)).toString("base64");
+  return Buffer.from(JSON.stringify(getClientProperties())).toString("base64");
 }
 
 function buildDiscordHeaders(token, opts = {}) {
@@ -77,7 +58,8 @@ function extractCaptchaChallenge(data) {
 }
 
 function isCaptcha(data) {
-  return extractCaptchaChallenge(data) !== null;
+  const challenge = extractCaptchaChallenge(data);
+  return Boolean(challenge && challenge.sitekey);
 }
 
 function isQuarantine(data, status, message) {

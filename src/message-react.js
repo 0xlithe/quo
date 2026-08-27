@@ -7,7 +7,7 @@ const {
   fetchRecentChannelMessages,
 } = require("./rest");
 
-/** Unicode + Discord emoji_name — keep in sync with renderer/lib/emoji.ts */
+/** Fallback names used before the full emoji-mart map loads. */
 const EMOJI_BY_NAME = {
   grinning: "😀",
   sunglasses: "😎",
@@ -35,7 +35,39 @@ const EMOJI_BY_NAME = {
   saluting_face: "🫡",
   thumbsup: "👍",
   thumbsdown: "👎",
+  "+1": "👍",
+  "-1": "👎",
 };
+
+let martEmojiByName = null;
+
+function loadMartEmojiMap() {
+  if (martEmojiByName) return martEmojiByName;
+  const map = Object.assign(Object.create(null), EMOJI_BY_NAME);
+  try {
+    const data = require("@emoji-mart/data");
+    for (const emoji of Object.values(data.emojis || {})) {
+      const native = emoji && emoji.skins && emoji.skins[0] && emoji.skins[0].native;
+      if (!native) continue;
+      const id = String(emoji.id || "").toLowerCase();
+      map[id] = native;
+      map[id.replace(/-/g, "_")] = native;
+      map[id.replace(/_/g, "-")] = native;
+    }
+    for (const [alias, id] of Object.entries(data.aliases || {})) {
+      const native = map[id];
+      if (!native) continue;
+      const key = String(alias).toLowerCase();
+      map[key] = native;
+      map[key.replace(/-/g, "_")] = native;
+      map[key.replace(/_/g, "-")] = native;
+    }
+  } catch {
+    // Renderer still sends unicode for picker selections.
+  }
+  martEmojiByName = map;
+  return map;
+}
 
 const DISCORD_MESSAGE_LINK =
   /^(?:https?:\/\/)?(?:(?:www|ptb|canary)\.)?(?:discord(?:app)?\.com|discord\.com)\/channels\/(@me|\d+)\/(\d+)\/(\d+)\/?(?:\?.*)?$/i;
@@ -338,12 +370,13 @@ function encodeReactionEmoji(raw) {
     return encodeCustomEmoji(custom.name, custom.id);
   }
 
-  if (PICTOGRAPHIC_RE.test(s)) {
+  if (PICTOGRAPHIC_RE.test(s) || /[\uFE0F\u200D\u20E3]/u.test(s)) {
     return encodeURIComponent(s);
   }
 
   const name = s.replace(/^:+|:+$/g, "").toLowerCase();
-  const char = EMOJI_BY_NAME[name];
+  const map = loadMartEmojiMap();
+  const char = map[name] || map[name.replace(/-/g, "_")] || map[name.replace(/_/g, "-")];
   if (char) return encodeURIComponent(char);
 
   return null;

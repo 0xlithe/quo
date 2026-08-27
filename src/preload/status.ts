@@ -152,6 +152,12 @@ contextBridge.exposeInMainWorld("statusAPI", {
     ipcRenderer.invoke("update-account-studio-custom-status", payload || {}),
   updateAccountStudioAvatar: (payload: unknown) =>
     ipcRenderer.invoke("update-account-studio-avatar", payload || {}),
+  updateAccountStudioHypesquad: (payload: unknown) =>
+    ipcRenderer.invoke("update-account-studio-hypesquad", payload || {}),
+  updateAccountStudioAbout: (payload: unknown) =>
+    ipcRenderer.invoke("update-account-studio-about", payload || {}),
+  updateAccountStudioClan: (payload: unknown) =>
+    ipcRenderer.invoke("update-account-studio-clan", payload || {}),
   joinAccountStudioInvite: (payload: unknown) =>
     ipcRenderer.invoke("join-account-studio-invite", payload || {}),
   leaveAccountStudioGuild: (payload: unknown) =>

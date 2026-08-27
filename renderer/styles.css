@@ -30,6 +30,20 @@
   font-weight: normal;
 }
 
+/* emoji-mart web component (shadow DOM) — match QuO dark chrome, bundled data only. */
+.quo-emoji-mart em-emoji-picker {
+  --rgb-background: 10, 10, 10;
+  --rgb-input: 20, 20, 20;
+  --rgb-color: 237, 237, 237;
+  --rgb-accent: 0, 112, 243;
+  --color-border: #2a2a2a;
+  --border-radius: 8px;
+  --font-family: "Twemoji", "Inter", system-ui, sans-serif;
+  --shadow: none;
+  width: 324px;
+  height: 380px;
+}
+
 html,
 body,
 #root {

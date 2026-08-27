@@ -1,46 +1,56 @@
-/** Unicode emoji + Discord emoji_name for custom status. */
-export const STATUS_EMOJI_OPTIONS: { char: string; name: string }[] = [
-  { char: "😀", name: "grinning" },
-  { char: "😎", name: "sunglasses" },
-  { char: "🔥", name: "fire" },
-  { char: "💀", name: "skull" },
-  { char: "💯", name: "100" },
-  { char: "✨", name: "sparkles" },
-  { char: "🎮", name: "video_game" },
-  { char: "🎧", name: "headphones" },
-  { char: "💤", name: "zzz" },
-  { char: "📚", name: "books" },
-  { char: "☕", name: "coffee" },
-  { char: "🌙", name: "crescent_moon" },
-  { char: "🌈", name: "rainbow" },
-  { char: "❤️", name: "heart" },
-  { char: "💙", name: "blue_heart" },
-  { char: "💜", name: "purple_heart" },
-  { char: "💚", name: "green_heart" },
-  { char: "💛", name: "yellow_heart" },
-  { char: "🖤", name: "black_heart" },
-  { char: "⚡", name: "zap" },
-  { char: "✅", name: "white_check_mark" },
-  { char: "❌", name: "x" },
-  { char: "👀", name: "eyes" },
-  { char: "👍", name: "thumbsup" },
-  { char: "👎", name: "thumbsdown" },
-  { char: "🫡", name: "saluting_face" },
-];
+import data from "@emoji-mart/data";
+import type { EmojiMartData } from "@emoji-mart/data";
 
-const DISCORD_EMOJI_MAP = Object.fromEntries(
-  STATUS_EMOJI_OPTIONS.map(({ char, name }) => [name.toLowerCase(), char])
-);
+/** Bundled Unicode set for the picker (no CDN — CSP connect-src is none). */
+export const emojiMartData = data as EmojiMartData;
+
+function buildDiscordEmojiMap(): Record<string, string> {
+  const map: Record<string, string> = Object.create(null);
+  for (const emoji of Object.values(emojiMartData.emojis || {})) {
+    const native = emoji.skins?.[0]?.native;
+    if (!native) continue;
+    const id = String(emoji.id || "").toLowerCase();
+    map[id] = native;
+    map[id.replace(/-/g, "_")] = native;
+    map[id.replace(/_/g, "-")] = native;
+  }
+  for (const [alias, id] of Object.entries(emojiMartData.aliases || {})) {
+    const native = map[id] || emojiMartData.emojis[id]?.skins?.[0]?.native;
+    if (!native) continue;
+    const key = String(alias).toLowerCase();
+    map[key] = native;
+    map[key.replace(/-/g, "_")] = native;
+    map[key.replace(/_/g, "-")] = native;
+  }
+  return map;
+}
+
+const DISCORD_EMOJI_MAP = buildDiscordEmojiMap();
 
 const EMOJI_CHAR_RE = /\p{Extended_Pictographic}/u;
+const EMOJI_SEQ_RE = /[\uFE0F\u200D\u20E3]/u;
+
+function lookupDiscordName(name: string): string | null {
+  const key = name.toLowerCase().replace(/^:+|:+$/g, "");
+  if (!key) return null;
+  return (
+    DISCORD_EMOJI_MAP[key] ||
+    DISCORD_EMOJI_MAP[key.replace(/-/g, "_")] ||
+    DISCORD_EMOJI_MAP[key.replace(/_/g, "-")] ||
+    null
+  );
+}
 
 /** Resolve a Discord emoji_name (or pasted unicode) to a glyph for Twemoji rendering. */
 export function resolveEmojiGlyph(name: string): string | null {
   const trimmed = String(name || "").trim();
   if (!trimmed) return null;
-  if (EMOJI_CHAR_RE.test(trimmed)) return trimmed;
-  const key = trimmed.toLowerCase().replace(/^:+|:+$/g, "");
-  return DISCORD_EMOJI_MAP[key] ?? null;
+  if (EMOJI_CHAR_RE.test(trimmed) || EMOJI_SEQ_RE.test(trimmed)) return trimmed;
+  const mapped = lookupDiscordName(trimmed);
+  if (mapped) return mapped;
+  // Discord often stores the unicode character itself in emoji_name.
+  if (trimmed.length <= 32 && !/^[a-z0-9_+-]+:?\d*$/i.test(trimmed)) return trimmed;
+  return null;
 }
 
 export function formatCustomStatusLine(text: string, emojiName?: string): string {

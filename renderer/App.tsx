@@ -371,7 +371,10 @@ export default function App() {
       solved.operation === "update_profile" ||
       solved.operation === "update_avatar" ||
       solved.operation === "update_status" ||
-      solved.operation === "update_custom_status"
+      solved.operation === "update_custom_status" ||
+      solved.operation === "update_hypesquad" ||
+      solved.operation === "update_about" ||
+      solved.operation === "update_clan"
     ) {
       setStudioRefreshKey((k) => k + 1);
     }

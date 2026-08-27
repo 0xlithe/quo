@@ -6,7 +6,7 @@ import { cn } from "../lib/utils";
 import { Dot } from "./status";
 import { LaneBadge } from "./lanes";
 import { ReactionEmojiPicker } from "./EmojiPicker";
-import { isCustomServerEmojiInput } from "../lib/emoji";
+import { isCustomServerEmojiInput, resolveEmojiGlyph } from "../lib/emoji";
 
 const STATE_COLOR: Record<Account["state"], string> = {
   online: "var(--color-online)",
@@ -24,7 +24,7 @@ type ReactResult = {
   error?: string;
 };
 
-function summarizeReactFailures(results: ReactResult[] | undefined) {
+function summarizeAccountFailures(results: ReactResult[] | undefined) {
   const failed = results?.filter((r) => !r.ok) ?? [];
   if (failed.length === 0) return [];
 
@@ -160,6 +160,7 @@ export function SendPanel({
   const [roleId, setRoleId] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [joinFailureDetails, setJoinFailureDetails] = useState<string[]>([]);
   const [distribution, setDistribution] = useState<SendDistribution>("split");
   const [showReact, setShowReact] = useState(false);
   const [messageLink, setMessageLink] = useState("");
@@ -297,6 +298,7 @@ export function SendPanel({
     }
     setBusy(true);
     setNote(null);
+    setJoinFailureDetails([]);
     const res = await window.statusAPI.joinAccountsInvite({
       accountIds: [...selectedIds],
       invite: inviteLink.trim(),
@@ -305,17 +307,20 @@ export function SendPanel({
     if (res.ok) {
       const j = res.joined ?? 0;
       const f = res.failed ?? 0;
+      const c = res.captchaCount ?? 0;
       let text = `Joined ${j} account${j === 1 ? "" : "s"}`;
       if (f > 0) text += ` · ${f} failed`;
-      if (res.captchaCount && res.captchaCount > 0) {
-        text += ` · ${res.captchaCount} need CAPTCHA`;
-        onOpenCheckpoints?.();
+      if (c > 0) {
+        text += ` · ${c} need CAPTCHA — Verify each in the queue`;
+        onOpenCheckpoints?.(res.checkpointId);
       }
       const firstOk = res.results?.find((r) => r.ok && r.guildName);
       if (firstOk?.guildName) text += ` (${firstOk.guildName})`;
       setNote(text);
+      setJoinFailureDetails(f > 0 ? summarizeAccountFailures(res.results) : []);
     } else {
       setNote(res.error || "Could not join server.");
+      setJoinFailureDetails(summarizeAccountFailures(res.results));
     }
   };
 
@@ -441,7 +446,7 @@ export function SendPanel({
       const res = await window.statusAPI.reactToMessage({
         accountIds: ids,
         messageLink: messageLink.trim(),
-        emoji: reactionEmoji,
+        emoji: resolveEmojiGlyph(reactionEmoji) || reactionEmoji,
         customEmoji: serverCustom,
         channelId: reactionChannelId.trim() || undefined,
       });
@@ -455,11 +460,11 @@ export function SendPanel({
           onOpenCheckpoints?.();
         }
         setReactNote(text);
-        setReactFailureDetails(f > 0 ? summarizeReactFailures(res.results) : []);
+        setReactFailureDetails(f > 0 ? summarizeAccountFailures(res.results) : []);
       } else {
         const firstErr = res.results?.find((r) => !r.ok)?.error;
         setReactNote(firstErr || res.error || "Could not add reaction.");
-        setReactFailureDetails(summarizeReactFailures(res.results));
+        setReactFailureDetails(summarizeAccountFailures(res.results));
       }
     } catch (err) {
       setReactNote(err instanceof Error ? err.message : "Reaction failed.");
@@ -654,7 +659,8 @@ export function SendPanel({
                 {busy ? "Joining…" : `Join server · ${selectedCount} account${selectedCount === 1 ? "" : "s"}`}
               </motion.button>
               <p className="mt-2 flex-1 text-[10px] leading-relaxed text-faint">
-                Every selected account joins the same invite. Joins run one at a time (~1s apart).
+                Joins run one at a time (~2s apart). Discord often asks each account to Verify when
+                several join the same invite — that is expected, not a failed join.
               </p>
             </div>
           </div>
@@ -920,7 +926,29 @@ export function SendPanel({
             )}
           </div>
 
-          {note && <p className="text-[11px] text-muted">{note}</p>}
+          {note && (
+            <div className="space-y-1">
+              <p
+                className={cn(
+                  "text-[11px]",
+                  note.includes("failed") || note.includes("Could not")
+                    ? "text-dnd"
+                    : note.includes("Joined")
+                      ? "text-online"
+                      : "text-muted"
+                )}
+              >
+                {note}
+              </p>
+              {joinFailureDetails.length > 0 && (
+                <ul className="list-inside list-disc space-y-0.5 text-[10px] text-dnd">
+                  {joinFailureDetails.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <p className="text-[10px] text-faint">
             Sends slowly to stay safe — new DMs wait ~45s apart per account. Logs saved under data/campaigns/.
           </p>

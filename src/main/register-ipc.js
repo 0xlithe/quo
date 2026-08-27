@@ -22,6 +22,8 @@ const {
   validateDisplayName,
   validateUsername,
   validateCustomStatusText,
+  validateBio,
+  validatePronouns,
   validateAvatarDataUri,
   validateInviteInput,
   validateSendDistribution,
@@ -54,6 +56,10 @@ const {
   formatJoinError,
   buildCustomStatusBody,
   applyCustomStatusToClient,
+  setHypesquadHouse,
+  normalizeHypesquadHouse,
+  patchUserProfile,
+  setClanIdentity,
 } = require("../account-studio");
 const { acceptGuildInvite, parseInviteCode } = require("../join-invite");
 const { openCaptchaSolverWindow } = require("../captcha-window");
@@ -820,12 +826,18 @@ function registerIpcHandlers(ctx) {
     let joined = 0;
     let captchaCount = 0;
     const results = [];
+    let invitePreview = null;
 
     for (let i = 0; i < slots.length; i += 1) {
       const slot = slots[i];
       const resolved = { token: slot.client.token, slot };
+      const joinOpts = {
+        discordSessionId: slot.client.sessionId || undefined,
+        invitePreview,
+      };
       try {
-        const joinedInfo = await acceptGuildInvite(resolved.token, invite);
+        const joinedInfo = await acceptGuildInvite(resolved.token, invite, joinOpts);
+        if (joinedInfo.invitePreview) invitePreview = joinedInfo.invitePreview;
         joined += 1;
         pushLog(slot.label, `joined ${joinedInfo.guildName}`, slot.state);
         results.push({
@@ -840,45 +852,56 @@ function registerIpcHandlers(ctx) {
             accountLabel: slot.label,
             operation: "join_server",
             operationLabel: `Join server (${code})`,
-            customRetry: async (token, captchaOpts) => acceptGuildInvite(token, invite, captchaOpts),
+            customRetry: async (token, captchaOpts) =>
+              acceptGuildInvite(token, invite, {
+                ...captchaOpts,
+                discordSessionId: slot.client?.sessionId || undefined,
+                invitePreview,
+              }),
             meta: { invite, code },
           });
           if (checkpointId) {
             captchaCount += 1;
+            pushLog(slot.label, `join needs CAPTCHA (${code})`, slot.state);
             results.push({
               accountId: slot.id,
               accountLabel: slot.label,
               ok: false,
-              error: "CAPTCHA required",
+              error: "CAPTCHA required — use Verify",
               checkpointId,
             });
           } else {
+            const error = formatJoinError(err) || studioError(err);
+            pushLog(slot.label, `join failed: ${error}`, slot.state);
             results.push({
               accountId: slot.id,
               accountLabel: slot.label,
               ok: false,
-              error: studioError(err),
+              error,
             });
           }
         } else {
+          const error = formatJoinError(err);
+          pushLog(slot.label, `join failed: ${error}`, slot.state);
           results.push({
             accountId: slot.id,
             accountLabel: slot.label,
             ok: false,
-            error: formatJoinError(err),
+            error,
           });
         }
       }
-      if (i < slots.length - 1) await sleep(1200);
+      if (i < slots.length - 1) await sleep(2000);
     }
 
     if (captchaCount > 0) broadcastCheckpoints(checkpointStore.snapshot());
 
+    const firstCheckpointId = results.find((r) => r.checkpointId)?.checkpointId || null;
     return ok({
-      ok: joined > 0 || captchaCount > 0,
       joined,
-      failed: results.filter((r) => !r.ok).length,
+      failed: results.filter((r) => !r.ok && !r.checkpointId).length,
       captchaCount,
+      checkpointId: firstCheckpointId,
       results,
     });
   });
@@ -1374,6 +1397,98 @@ function registerIpcHandlers(ctx) {
     }
   });
 
+  guardedHandle("update-account-studio-hypesquad", async (_e, payload) => {
+    const resolved = resolveStudioToken(payload);
+    if (!resolved) return fail("session expired — connect again");
+    const houseId = normalizeHypesquadHouse(payload && payload.houseId);
+    if (houseId === undefined) return fail("Pick Bravery, Brilliance, Balance, or none.");
+    const houseLabel =
+      houseId === 1 ? "Bravery" : houseId === 2 ? "Brilliance" : houseId === 3 ? "Balance" : "none";
+    try {
+      await setHypesquadHouse(resolved.token, houseId);
+      const profile = await probeStudioPayload(resolved.token);
+      profile.hypesquadHouse = houseId;
+      return ok({ profile });
+    } catch (err) {
+      if (err.kind === "captcha") {
+        const label = studioAccountLabel(resolved, payload);
+        return captchaStudioFail(resolved, err, {
+          accountLabel: label,
+          operation: "update_hypesquad",
+          operationLabel: houseId ? `Set HypeSquad to ${houseLabel}` : "Leave HypeSquad",
+          method: houseId ? "POST" : "DELETE",
+          path: "/hypesquad/online",
+          body: houseId ? { house_id: houseId } : undefined,
+        });
+      }
+      return fail(studioError(err) || "Could not update HypeSquad house.");
+    }
+  });
+
+  guardedHandle("update-account-studio-about", async (_e, payload) => {
+    const resolved = resolveStudioToken(payload);
+    if (!resolved) return fail("session expired — connect again");
+    const bio = validateBio(payload && payload.bio);
+    const pronouns = validatePronouns(payload && payload.pronouns);
+    try {
+      await patchUserProfile(resolved.token, { bio, pronouns });
+      const profile = await probeStudioPayload(resolved.token);
+      profile.bio = bio;
+      profile.pronouns = pronouns;
+      return ok({ profile });
+    } catch (err) {
+      if (err.kind === "captcha") {
+        const label = studioAccountLabel(resolved, payload);
+        return captchaStudioFail(resolved, err, {
+          accountLabel: label,
+          operation: "update_about",
+          operationLabel: "Update bio or pronouns",
+          method: "PATCH",
+          path: "/users/@me/profile",
+          body: { bio, pronouns },
+        });
+      }
+      return fail(studioError(err) || "Could not update bio or pronouns.");
+    }
+  });
+
+  guardedHandle("update-account-studio-clan", async (_e, payload) => {
+    const resolved = resolveStudioToken(payload);
+    if (!resolved) return fail("session expired — connect again");
+    const guildId = payload && (payload.guildId === null || payload.guildId === "")
+      ? null
+      : validateGuildId(payload && payload.guildId);
+    if (payload && payload.guildId && guildId === null) return fail("Pick a server for the tag, or none.");
+    try {
+      await setClanIdentity(resolved.token, guildId);
+      const profile = await probeStudioPayload(resolved.token);
+      if (guildId == null) {
+        profile.clanGuildId = null;
+        profile.clanTag = null;
+      }
+      return ok({ profile });
+    } catch (err) {
+      if (err.kind === "captcha") {
+        const label = studioAccountLabel(resolved, payload);
+        return captchaStudioFail(resolved, err, {
+          accountLabel: label,
+          operation: "update_clan",
+          operationLabel: guildId ? "Set server tag" : "Clear server tag",
+          method: "PUT",
+          path: "/users/@me/clan",
+          body: guildId
+            ? { identity_guild_id: guildId, identity_enabled: true }
+            : { identity_guild_id: null, identity_enabled: false },
+        });
+      }
+      const msg = studioError(err);
+      if (/premium|nitro|feature|identity/i.test(msg)) {
+        return fail("That server has no tag enabled — pick one that shows a tag in Discord.");
+      }
+      return fail(msg || "Could not update server tag.");
+    }
+  });
+
   guardedHandle("join-account-studio-invite", async (_e, payload) => {
     const resolved = resolveStudioToken(payload);
     if (!resolved) return fail("session expired — connect again");
@@ -1384,18 +1499,25 @@ function registerIpcHandlers(ctx) {
     const label = studioAccountLabel(resolved, payload);
 
     try {
-      const joined = await joinInvite(resolved.token, invite);
+      const joined = await joinInvite(resolved.token, invite, {
+        discordSessionId: resolved.slot?.client?.sessionId || undefined,
+      });
       const guilds = await fetchGuilds(resolved.token);
       const profile = await probeStudioPayload(resolved.token);
       profile.guilds = guilds;
-      return ok({ profile, joined });
+      const { invitePreview: _preview, ...joinedInfo } = joined;
+      return ok({ profile, joined: joinedInfo });
     } catch (err) {
       if (err.kind === "captcha") {
         return captchaStudioFail(resolved, err, {
           accountLabel: label,
           operation: "join_server",
           operationLabel: `Join server (${code})`,
-          customRetry: async (token, captchaOpts) => acceptGuildInvite(token, invite, captchaOpts),
+          customRetry: async (token, captchaOpts) =>
+            acceptGuildInvite(token, invite, {
+              ...captchaOpts,
+              discordSessionId: resolved.slot?.client?.sessionId || undefined,
+            }),
           meta: { invite, code },
         });
       }

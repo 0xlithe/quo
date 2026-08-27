@@ -114,6 +114,16 @@ function validateCustomStatusText(text) {
   return clampString(String(text), 128);
 }
 
+function validateBio(text) {
+  if (text === undefined || text === null) return "";
+  return clampString(String(text), 190);
+}
+
+function validatePronouns(text) {
+  if (text === undefined || text === null) return "";
+  return clampString(String(text), 40);
+}
+
 function validateAvatarDataUri(dataUri) {
   if (dataUri === null || dataUri === undefined || dataUri === "") return null;
   const s = String(dataUri);
@@ -160,6 +170,8 @@ module.exports = {
   validateDisplayName,
   validateUsername,
   validateCustomStatusText,
+  validateBio,
+  validatePronouns,
   validateAvatarDataUri,
   validateInviteInput,
   validateSendDistribution,

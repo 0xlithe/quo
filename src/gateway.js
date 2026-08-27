@@ -3,6 +3,7 @@
 const EventEmitter = require("events");
 const WebSocket = require("ws");
 const { extractFromReady, parseLegacy } = require("./settings");
+const { getIdentifyProperties } = require("./discord-client");
 
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 
@@ -84,11 +85,14 @@ class PresenceClient extends EventEmitter {
 
   stop() {
     this.stopped = true;
+    this._clearReconnectTimer();
     this._cleanupSocket(1000, "client stop");
   }
 
   _connect() {
     if (this.stopped) return;
+    this._clearReconnectTimer();
+    this._cleanupSocket(4000, "new connection");
 
     const url = this.resumeGatewayUrl
       ? `${this.resumeGatewayUrl}/?v=10&encoding=json`
@@ -223,20 +227,7 @@ class PresenceClient extends EventEmitter {
       d: {
         token: this.token,
         capabilities: 16381,
-        properties: {
-          os: "Windows",
-          browser: "Chrome",
-          device: "",
-          system_locale: "en-US",
-          browser_user_agent:
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-          browser_version: "125.0.0.0",
-          os_version: "10",
-          referrer: "",
-          referring_domain: "",
-          release_channel: "stable",
-          client_build_number: 300000,
-        },
+        properties: getIdentifyProperties(),
         presence: this._buildPresence(),
         compress: false,
         client_state: {
@@ -521,33 +512,51 @@ class PresenceClient extends EventEmitter {
     }
   }
 
+  _clearReconnectTimer() {
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
+  }
+
   _cleanupSocket(code = 1000, reason = "") {
     this._stopHeartbeat();
-    if (this.ws) {
-      this.ws.removeAllListeners();
-      try {
-        this.ws.close(code, reason);
-      } catch {
-        /* ignore */
+    const socket = this.ws;
+    if (!socket) return;
+    this.ws = null;
+
+    // ws.abortHandshake emits 'error' on nextTick. removeAllListeners() first
+    // turns that into an uncaught exception ("WebSocket was closed before the
+    // connection was established") and crashes the main process.
+    socket.removeAllListeners("open");
+    socket.removeAllListeners("message");
+    socket.removeAllListeners("close");
+    socket.on("error", () => {});
+
+    try {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.close(code, reason);
+      } else {
+        socket.terminate();
       }
-      try {
-        this.ws.terminate();
-      } catch {
-        /* ignore */
-      }
-      this.ws = null;
+    } catch {
+      /* ignore */
     }
   }
 
   _scheduleReconnect(immediate = false) {
     if (this.stopped) return;
     this._cleanupSocket(4000, "reconnecting");
+    this._clearReconnectTimer();
 
     this.reconnectAttempts += 1;
     const base = immediate ? 500 : Math.min(15000, 500 * 2 ** this.reconnectAttempts);
     const delay = Math.round(base + Math.random() * 500);
     this.log(`reconnecting in ${(delay / 1000).toFixed(1)}s`);
-    setTimeout(() => this._connect(), delay);
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      this._connect();
+    }, delay);
   }
 }
 

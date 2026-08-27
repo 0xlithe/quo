@@ -64,16 +64,21 @@ function buildInviteReferer(invite) {
 
 /**
  * Fetch invite metadata without joining (validates code + supplies context for accept).
+ * Never send captcha headers here — a solved token must be used on the POST only.
  */
 async function fetchInvitePreview(token, inviteInput, opts = {}) {
   const code = parseInviteCode(inviteInput);
   if (!code) throw new Error("invalid invite link or code");
+  const previewOpts = { ...opts };
+  delete previewOpts.captchaKey;
+  delete previewOpts.captchaRqtoken;
+  delete previewOpts.captchaSessionId;
   const data = await discordRequest(
     token,
     "GET",
     `/invites/${encodeURIComponent(code)}?with_counts=true&with_expiration=true`,
     null,
-    opts
+    previewOpts
   );
   return { code, invite: data };
 }
@@ -95,10 +100,18 @@ function normalizeJoinResult(data, code) {
 
 /**
  * Accept a guild / group DM invite with browser-like headers.
+ * captchaOpts.discordSessionId = gateway session (not hCaptcha session).
+ * captchaOpts.invitePreview = reuse GET result from an earlier account in the same batch.
  */
 async function acceptGuildInvite(token, inviteInput, captchaOpts = {}) {
-  const preview = await fetchInvitePreview(token, inviteInput, captchaOpts);
-  const { code, invite } = preview;
+  const code = parseInviteCode(inviteInput);
+  if (!code) throw new Error("invalid invite link or code");
+
+  let invite = captchaOpts.invitePreview;
+  if (!invite) {
+    const preview = await fetchInvitePreview(token, inviteInput);
+    invite = preview.invite;
+  }
 
   if (invite?.expires_at) {
     const expires = Date.parse(invite.expires_at);
@@ -109,8 +122,15 @@ async function acceptGuildInvite(token, inviteInput, captchaOpts = {}) {
     }
   }
 
+  const body = {};
+  if (captchaOpts.discordSessionId) {
+    body.session_id = String(captchaOpts.discordSessionId);
+  }
+
   const joinOpts = {
-    ...captchaOpts,
+    captchaKey: captchaOpts.captchaKey,
+    captchaRqtoken: captchaOpts.captchaRqtoken,
+    captchaSessionId: captchaOpts.captchaSessionId,
     contextProperties: buildAcceptInviteContext(invite),
     referer: buildInviteReferer(invite),
     debugOptions: true,
@@ -120,11 +140,11 @@ async function acceptGuildInvite(token, inviteInput, captchaOpts = {}) {
     token,
     "POST",
     `/invites/${encodeURIComponent(code)}`,
-    {},
+    body,
     joinOpts
   );
 
-  return normalizeJoinResult(data, code);
+  return { ...normalizeJoinResult(data, code), invitePreview: invite };
 }
 
 /**
@@ -139,7 +159,14 @@ function formatJoinError(err) {
   const data = err.data;
   const apiCode = data?.code;
   const msg = String(err.message || "");
+  const captchaKeys = Array.isArray(data?.captcha_key)
+    ? data.captcha_key.filter((k) => typeof k === "string" && k.trim())
+    : [];
+  const captchaText = captchaKeys.join(" ");
 
+  if (/update your app/i.test(captchaText) || /update your app/i.test(msg)) {
+    return "Discord wants a newer client build — restart QuO and try again.";
+  }
   if (apiCode === 10006 || /unknown invite/i.test(msg)) return "Invite invalid or expired.";
   if (apiCode === 30001 || /maximum number of guilds/i.test(msg)) {
     return "Account is in too many servers (Discord limit is 100).";

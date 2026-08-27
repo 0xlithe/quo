@@ -15,6 +15,7 @@ import { LaneBadge } from "./lanes";
 import type { Account, AccountStudioProfile, Lane, StatusValue } from "../global";
 import { cn } from "../lib/utils";
 import { CustomStatusField } from "./EmojiPicker";
+import { HypesquadSelect } from "./HypesquadSelect";
 
 const STATE_COLOR: Record<Account["state"], string> = {
   online: "var(--color-online)",
@@ -78,6 +79,8 @@ export function AccountStudioPanel({
   const [customStatus, setCustomStatus] = useState("");
   const [customEmoji, setCustomEmoji] = useState("");
   const [status, setStatus] = useState<StatusValue>("online");
+  const [pronouns, setPronouns] = useState("");
+  const [bio, setBio] = useState("");
   const [inviteInput, setInviteInput] = useState("");
 
   const [busy, setBusy] = useState(false);
@@ -105,6 +108,8 @@ export function AccountStudioPanel({
     setCustomStatus(p.customStatus || "");
     setCustomEmoji(p.customEmoji || "");
     setStatus(p.status);
+    setPronouns(p.pronouns || "");
+    setBio(p.bio || "");
   };
 
   const connect = async (nextSession: StudioSession) => {
@@ -271,6 +276,69 @@ export function AccountStudioPanel({
     setCustomEmoji(name);
     if (!session) return;
     await saveCustomStatus({ emojiName: name });
+  };
+
+  const saveHypesquad = async (houseId: 1 | 2 | 3 | null) => {
+    if (!session) return;
+    if ((profile?.hypesquadHouse ?? null) === houseId) return;
+    setBusy(true);
+    setNote(null);
+    const res = await window.statusAPI.updateAccountStudioHypesquad({
+      ...sessionPayload(session, profile),
+      houseId,
+    });
+    setBusy(false);
+    if (res.ok && res.profile) {
+      applyProfile(res.profile);
+      const label =
+        houseId === 1 ? "Bravery" : houseId === 2 ? "Brilliance" : houseId === 3 ? "Balance" : null;
+      setNote(label ? `HypeSquad set to ${label}.` : "HypeSquad badge removed.");
+    } else {
+      handleStudioFail(res, "Could not update HypeSquad house.");
+    }
+  };
+
+  const saveAboutIfChanged = async () => {
+    if (!session || !profile) return;
+    if (pronouns === (profile.pronouns || "") && bio === (profile.bio || "")) return;
+    setBusy(true);
+    setNote(null);
+    const res = await window.statusAPI.updateAccountStudioAbout({
+      ...sessionPayload(session, profile),
+      bio,
+      pronouns,
+    });
+    setBusy(false);
+    if (res.ok && res.profile) {
+      applyProfile(res.profile);
+      setNote("Bio and pronouns updated.");
+    } else {
+      handleStudioFail(res, "Could not update bio or pronouns.");
+    }
+  };
+
+  const saveClan = async (guildId: string | null) => {
+    if (!session) return;
+    if ((profile?.clanGuildId ?? null) === guildId) return;
+    setBusy(true);
+    setNote(null);
+    const res = await window.statusAPI.updateAccountStudioClan({
+      ...sessionPayload(session, profile),
+      guildId,
+    });
+    setBusy(false);
+    if (res.ok && res.profile) {
+      applyProfile(res.profile);
+      const tag = res.profile.clanTag;
+      const name = res.profile.guilds.find((g) => g.id === res.profile?.clanGuildId)?.name;
+      setNote(
+        res.profile.clanGuildId
+          ? `Server tag set${tag ? ` to ${tag}` : name ? ` from ${name}` : ""}.`
+          : "Server tag cleared."
+      );
+    } else {
+      handleStudioFail(res, "Could not update server tag.");
+    }
   };
 
   const onAvatarPick = async (file: File | null) => {
@@ -582,6 +650,28 @@ export function AccountStudioPanel({
                   maxLength={32}
                   className="h-9 rounded-md border border-border bg-elevated px-3 font-mono text-[12px] text-fg outline-none focus:border-accent disabled:opacity-60"
                 />
+                <FieldLabel>Pronouns</FieldLabel>
+                <input
+                  value={pronouns}
+                  disabled={busy}
+                  onChange={(e) => setPronouns(e.target.value)}
+                  onBlur={saveAboutIfChanged}
+                  placeholder="they/them"
+                  maxLength={40}
+                  className="h-9 rounded-md border border-border bg-elevated px-3 text-[12px] text-fg outline-none focus:border-accent disabled:opacity-60"
+                />
+                <FieldLabel>Bio</FieldLabel>
+                <textarea
+                  value={bio}
+                  disabled={busy}
+                  onChange={(e) => setBio(e.target.value)}
+                  onBlur={saveAboutIfChanged}
+                  placeholder="About me"
+                  maxLength={190}
+                  rows={3}
+                  className="min-h-[72px] w-full resize-none rounded-md border border-border bg-elevated px-3 py-2 text-[12px] text-fg outline-none focus:border-accent disabled:opacity-60"
+                />
+                <p className="text-[10px] tabular-nums text-faint">{bio.length}/190</p>
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -599,6 +689,33 @@ export function AccountStudioPanel({
                   onBlur={saveCustomStatusIfChanged}
                   disabled={busy}
                 />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                <FieldLabel>HypeSquad</FieldLabel>
+                <HypesquadSelect
+                  value={profile.hypesquadHouse}
+                  disabled={busy}
+                  onChange={saveHypesquad}
+                />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                <FieldLabel>Server tag</FieldLabel>
+                <select
+                  value={profile.clanGuildId || ""}
+                  disabled={busy || profile.guilds.length === 0}
+                  onChange={(e) => saveClan(e.target.value || null)}
+                  className="h-8 rounded-md border border-border bg-elevated px-2 text-[11px] text-fg outline-none focus:border-accent disabled:opacity-60"
+                >
+                  <option value="">None</option>
+                  {profile.guilds.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                      {profile.clanGuildId === g.id && profile.clanTag ? ` · ${profile.clanTag}` : ""}
+                    </option>
+                  ))}
+                </select>
                 </div>
               </div>
             </div>

@@ -168,6 +168,11 @@ export interface AccountStudioProfile {
   status: StatusValue;
   customStatus: string;
   customEmoji: string;
+  hypesquadHouse: 1 | 2 | 3 | null;
+  bio: string;
+  pronouns: string;
+  clanGuildId: string | null;
+  clanTag: string | null;
   guilds: AccountStudioGuild[];
   inFleet: boolean;
   fleetAccountId: number | null;
@@ -289,6 +294,7 @@ export interface StatusAPI {
     joined?: number;
     failed?: number;
     captchaCount?: number;
+    checkpointId?: string | null;
     results?: Array<{
       accountId: number;
       accountLabel: string;
@@ -389,6 +395,22 @@ export interface StatusAPI {
     accountId?: number;
     avatarDataUri?: string | null;
   }) => Promise<{ ok: boolean; profile?: AccountStudioProfile; error?: string }>;
+  updateAccountStudioHypesquad: (payload: {
+    token?: string;
+    accountId?: number;
+    houseId: 1 | 2 | 3 | null;
+  }) => Promise<{ ok: boolean; profile?: AccountStudioProfile; error?: string; checkpointId?: string }>;
+  updateAccountStudioAbout: (payload: {
+    token?: string;
+    accountId?: number;
+    bio?: string;
+    pronouns?: string;
+  }) => Promise<{ ok: boolean; profile?: AccountStudioProfile; error?: string; checkpointId?: string }>;
+  updateAccountStudioClan: (payload: {
+    token?: string;
+    accountId?: number;
+    guildId: string | null;
+  }) => Promise<{ ok: boolean; profile?: AccountStudioProfile; error?: string; checkpointId?: string }>;
   joinAccountStudioInvite: (payload: {
     token?: string;
     accountId?: number;

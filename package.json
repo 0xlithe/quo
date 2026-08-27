@@ -37,12 +37,14 @@
     "publish:github": "npm run build && electron-forge publish"
   },
   "dependencies": {
+    "@emoji-mart/data": "^1.2.1",
     "@fontsource/inter": "^5.2.8",
     "@fontsource/manrope": "^5.2.8",
     "@radix-ui/react-popover": "^1.1.17",
     "@radix-ui/react-select": "^2.3.1",
     "clsx": "^2.1.1",
     "electron-updater": "^6.6.2",
+    "emoji-mart": "^5.6.0",
     "framer-motion": "^12.42.0",
     "lucide-react": "^1.21.0",
     "react": "^19.2.7",

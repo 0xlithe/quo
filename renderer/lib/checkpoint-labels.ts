@@ -9,6 +9,9 @@ export const CHECKPOINT_OP_LABELS: Record<string, string> = {
   update_avatar: "Update avatar",
   update_status: "Update status",
   update_custom_status: "Custom status",
+  update_hypesquad: "HypeSquad",
+  update_about: "Bio or pronouns",
+  update_clan: "Server tag",
 };
 
 export function checkpointOpLabel(op: string) {
@@ -21,6 +24,9 @@ export const CHECKPOINT_ABANDON_OPS = new Set([
   "update_avatar",
   "update_status",
   "update_custom_status",
+  "update_hypesquad",
+  "update_about",
+  "update_clan",
 ]);
 
 export function checkpointAbandonMessage(cp: CaptchaCheckpoint) {
@@ -38,6 +44,12 @@ export function checkpointSolvedMessage(solved: CaptchaSolvedPayload) {
       return `Avatar updated for ${who}`;
     case "update_custom_status":
       return `Custom status updated for ${who}`;
+    case "update_hypesquad":
+      return `HypeSquad updated for ${who}`;
+    case "update_about":
+      return `Bio updated for ${who}`;
+    case "update_clan":
+      return `Server tag updated for ${who}`;
     case "join_server":
       return `Server join completed for ${who}`;
     case "leave_guild":
